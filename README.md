@@ -1,3 +1,78 @@
-# 项目1
+# 运策 YunCe
 
-这是项目1的第一个提交。
+**一体化物流操作系统** —— 运输、仓储、结算在同一个系统里，数据互通。
+
+> 从零独立开发，学习优先，模块化单体架构。
+> 参考 [Fleetbase](https://github.com/fleetbase/fleetbase) 的产品思路，代码完全自研。
+
+```
+客户下单 ──▶ 调度派车 ──▶ 司机执行 ──▶ 全程追踪 ──▶ 签收留证
+                              │
+                    仓储出入库 ─┴─▶ 计费 · 对账 · 开票
+```
+
+---
+
+## 当前进度
+
+**M0 · 开工**（进行中）
+
+- [x] 确定方向、技术栈、命名
+- [x] 路线图、架构规范、课程表
+- [ ] 安装 Node.js / VS Code
+- [ ] 跑通第一个程序
+- [ ] 第一个提交推到 GitHub
+
+---
+
+## 文档
+
+| 文档 | 内容 |
+|---|---|
+| [docs/00-路线图.md](docs/00-路线图.md) | 范围、技术选型、数据模型、M0–M10 里程碑 |
+| [docs/01-环境准备.md](docs/01-环境准备.md) | 装什么、怎么装、常见坑 |
+| [docs/02-架构与模块.md](docs/02-架构与模块.md) | 分层规则、模块边界、多租户、安全清单 |
+| [docs/03-课程表.md](docs/03-课程表.md) | 74 节课的完整学习路径 |
+
+---
+
+## 技术栈
+
+| 层 | 选择 |
+|---|---|
+| 语言 | TypeScript |
+| 框架 | Next.js（App Router） |
+| UI | Tailwind CSS + shadcn/ui |
+| 数据库 | PostgreSQL + PostGIS（开发初期 SQLite） |
+| ORM | Prisma |
+| 认证 | Better Auth |
+| 校验 | Zod |
+| 地图 | MapLibre GL + OpenStreetMap / 高德 |
+| 部署 | Vercel + Neon |
+
+## 目录结构（M1 之后成型）
+
+```
+src/
+  app/          路由：控制台 / 司机端 / 客户页 / API
+  modules/      业务模块：iam orders dispatch warehouse ledger ...
+  components/   通用 UI
+  lib/          数据库、认证、工具
+  db/           Prisma schema 与迁移
+docs/           项目文档
+```
+
+## 本地启动（M1 之后可用）
+
+```bash
+npm install
+npm run dev
+```
+
+打开 http://localhost:3000
+
+---
+
+## 许可说明
+
+本项目为独立实现，不包含 Fleetbase 源代码。Fleetbase 采用 AGPL-3.0 / 商业双许可；若将来基于其代码二次开发并对公网提供服务，需遵守其许可条款或购买商业授权。
