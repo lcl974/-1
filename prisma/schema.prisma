@@ -19,7 +19,9 @@ model Organization {
   slug      String   @unique
   createdAt DateTime @default(now())
 
-  users User[]
+  users           User[]
+  orders          Order[]
+  orderActivities OrderActivity[]
 }
 
 // 用户
@@ -34,7 +36,9 @@ model User {
   role         String   @default("dispatcher") // owner | dispatcher | driver
   createdAt    DateTime @default(now())
 
-  sessions Session[]
+  sessions        Session[]
+  createdOrders   Order[]         @relation("OrderCreatedBy")
+  orderActivities OrderActivity[] @relation("OrderActivityActor")
 }
 
 // 登录会话：浏览器里那枚"已登录"的凭证对应的记录
@@ -49,4 +53,56 @@ model Session {
   createdAt DateTime @default(now())
 
   @@index([userId])
+}
+
+// 订单：整个物流系统的第一条主线
+model Order {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  orderNo String // 给人看的单号，如 YC-20261217-0001（同一家公司内唯一）
+  status  String @default("created") // created | in_transit | delivered | cancelled
+
+  customerName  String
+  customerPhone String?
+  cargoName     String
+  cargoWeightKg Int?
+  originAddress String
+  destAddress   String
+  amountCents   Int? // 运费，单位"分"。钱不用小数存，避免 0.1 + 0.2 ≠ 0.3
+  remark        String?
+
+  createdById String?
+  createdBy   User?   @relation("OrderCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  activities OrderActivity[]
+
+  @@unique([organizationId, orderNo])
+  @@index([organizationId, status])
+  @@index([organizationId, createdAt])
+}
+
+// 订单动态：建单、每次状态流转都记一条，详情页按时间线显示
+model OrderActivity {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  orderId        String
+  order          Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  type       String  // created | status_changed
+  fromStatus String?
+  toStatus   String?
+  note       String?
+
+  actorId String?
+  actor   User?   @relation("OrderActivityActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+
+  @@index([organizationId, orderId, createdAt])
 }

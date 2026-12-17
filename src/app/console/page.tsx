@@ -1,5 +1,9 @@
+import Link from "next/link";
 import { db } from "@/lib/db";
+import { ctxFromUser } from "@/lib/ctx";
 import { requireUser } from "@/modules/iam/current-user";
+import { getOrderStats } from "@/modules/orders/service";
+import { ORDER_STATUSES, STATUS_LABEL } from "@/modules/orders/state-machine";
 
 export const dynamic = "force-dynamic";
 
@@ -11,18 +15,22 @@ const roleLabel: Record<string, string> = {
 
 export default async function ConsolePage() {
   const user = await requireUser();
+  const ctx = ctxFromUser(user);
 
   // 注意：这条查询只查"我的公司"，别的公司的人不会出现
-  const members = await db.user.findMany({
-    where: { organizationId: user.organizationId },
-    orderBy: { createdAt: "asc" },
-  });
+  const [members, stats] = await Promise.all([
+    db.user.findMany({
+      where: { organizationId: user.organizationId },
+      orderBy: { createdAt: "asc" },
+    }),
+    getOrderStats(ctx),
+  ]);
 
   const cards = [
     { label: "公司", value: user.organization.name },
     { label: "我的身份", value: roleLabel[user.role] ?? user.role },
-    { label: "登录邮箱", value: user.email },
     { label: "公司成员", value: `${members.length} 人` },
+    { label: "待处理订单", value: `${stats.counts.created} 单` },
   ];
 
   return (
@@ -47,6 +55,30 @@ export default async function ConsolePage() {
       </div>
 
       <section className="mt-8 rounded-2xl border border-slate-800 bg-slate-900/40 p-6">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-medium text-slate-300">订单概览</h2>
+          <Link
+            className="text-xs text-indigo-300 hover:text-indigo-200"
+            href="/console/orders"
+          >
+            查看全部订单 →
+          </Link>
+        </div>
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {ORDER_STATUSES.map((status) => (
+            <Link
+              className="rounded-xl border border-slate-800 bg-slate-950/40 p-3 transition hover:border-slate-600"
+              href={`/console/orders?status=${status}`}
+              key={status}
+            >
+              <p className="text-xs text-slate-500">{STATUS_LABEL[status]}</p>
+              <p className="mt-1 text-lg font-semibold">{stats.counts[status]}</p>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      <section className="mt-6 rounded-2xl border border-slate-800 bg-slate-900/40 p-6">
         <h2 className="text-sm font-medium text-slate-300">数据隔离是怎么生效的</h2>
         <p className="mt-2 text-sm leading-relaxed text-slate-400">
           下面的查询只带了{" "}
@@ -70,10 +102,6 @@ export default async function ConsolePage() {
             </li>
           ))}
         </ul>
-      </section>
-
-      <section className="mt-6 rounded-2xl border border-dashed border-slate-800 p-6 text-sm text-slate-500">
-        下一步：把左侧的「订单」做出来。下单 → 派给司机 → 送达，就是整个系统的第一条主线。
       </section>
     </div>
   );

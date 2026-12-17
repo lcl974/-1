@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { logoutAction } from "@/modules/iam/actions";
 import { getCurrentUser } from "@/modules/iam/current-user";
+import { SidebarNav } from "./sidebar-nav";
 
 const roleLabel: Record<string, string> = {
   owner: "老板",
@@ -30,22 +31,7 @@ export default async function ConsoleLayout({
           </span>
         </Link>
 
-        <nav className="space-y-1 text-sm">
-          <Link
-            className="block rounded-lg bg-slate-800/70 px-3 py-2 text-slate-100"
-            href="/console"
-          >
-            概览
-          </Link>
-          <span className="block rounded-lg px-3 py-2 text-slate-600">订单（下一步）</span>
-          <span className="block rounded-lg px-3 py-2 text-slate-600">车队（下一步）</span>
-          <Link
-            className="block rounded-lg px-3 py-2 text-slate-400 hover:bg-slate-800/50 hover:text-slate-200"
-            href="/db-demo"
-          >
-            数据隔离演示
-          </Link>
-        </nav>
+        <SidebarNav />
 
         <div className="mt-auto space-y-3 border-t border-slate-800 pt-4">
           <div className="px-1">

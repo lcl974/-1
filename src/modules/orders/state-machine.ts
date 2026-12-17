@@ -1,0 +1,46 @@
+// 订单状态机：全项目只有这一处定义"哪个状态能去哪"。
+// - 页面只调用 nextStatuses() 决定显示哪几个按钮
+// - Service 用 canTransition() 做最终校验（按钮能伪造，校验不能省）
+// 以后要加"已派单 / 前往中 / 已揽收"，只改这个文件。
+
+export const ORDER_STATUSES = ["created", "in_transit", "delivered", "cancelled"] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+export const STATUS_LABEL: Record<OrderStatus, string> = {
+  created: "待处理",
+  in_transit: "运输中",
+  delivered: "已送达",
+  cancelled: "已取消",
+};
+
+// "从哪个状态 → 到哪个状态" 时，按钮上写什么字
+const TRANSITION_LABEL: Record<string, string> = {
+  "created->in_transit": "开始运输",
+  "created->cancelled": "取消订单",
+  "in_transit->delivered": "确认送达",
+  "in_transit->cancelled": "取消订单",
+};
+
+// 每一种状态允许去哪。空数组 = 结束了，不能再动。
+const TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
+  created: ["in_transit", "cancelled"],
+  in_transit: ["delivered", "cancelled"],
+  delivered: [],
+  cancelled: [],
+};
+
+export function isOrderStatus(value: unknown): value is OrderStatus {
+  return typeof value === "string" && (ORDER_STATUSES as readonly string[]).includes(value);
+}
+
+export function nextStatuses(from: string): OrderStatus[] {
+  return isOrderStatus(from) ? TRANSITIONS[from] : [];
+}
+
+export function canTransition(from: string, to: string): boolean {
+  return isOrderStatus(from) && isOrderStatus(to) && TRANSITIONS[from].includes(to);
+}
+
+export function transitionLabel(from: string, to: string): string {
+  return TRANSITION_LABEL[`${from}->${to}`] ?? (isOrderStatus(to) ? STATUS_LABEL[to] : to);
+}
