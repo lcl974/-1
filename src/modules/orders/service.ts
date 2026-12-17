@@ -133,12 +133,19 @@ export async function getOrderDetail(ctx: Ctx, id: string) {
 }
 
 // 派单页要展示的全部数据：待派单（待处理）订单、可改派（已派单）订单、本公司在用车辆和司机
-export async function getDispatchBoard(ctx: Ctx) {
+// 列表分页 + 支持按关键词搜（页签数字仍是准确的全局统计）
+export async function getDispatchBoard(
+  ctx: Ctx,
+  params: { q?: string; page?: number } = {},
+) {
   assertCanManage(ctx);
 
+  const q = params.q?.trim() ?? "";
+  const page = params.page && params.page > 0 ? params.page : 1;
+
   const [pending, assigned, assignable, groups] = await Promise.all([
-    repo.listOrdersForDispatch({ orgId: ctx.orgId, status: "created" }),
-    repo.listOrdersForDispatch({ orgId: ctx.orgId, status: "assigned" }),
+    repo.listOrdersForDispatch({ orgId: ctx.orgId, status: "created", q, page }),
+    repo.listOrdersForDispatch({ orgId: ctx.orgId, status: "assigned", q, page }),
     fleetService.listAssignable(ctx),
     repo.countOrdersByStatus({ orgId: ctx.orgId }),
   ]);
@@ -147,11 +154,13 @@ export async function getDispatchBoard(ctx: Ctx) {
     groups.find((g) => g.status === status)?._count._all ?? 0;
 
   return {
-    pending,
-    assigned,
+    pending: pending.items,
+    assigned: assigned.items,
+    pendingMeta: { total: pending.total, page, pageSize: pending.pageSize },
+    assignedMeta: { total: assigned.total, page, pageSize: assigned.pageSize },
     drivers: assignable.drivers,
     vehicles: assignable.vehicles,
-    // 页签上的数字用准确统计（列表最多取 100 条）
+    // 页签上的数字用准确统计（列表是分页取数）
     counts: { pending: countOf("created"), reassign: countOf("assigned") },
   };
 }

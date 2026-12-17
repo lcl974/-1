@@ -176,21 +176,45 @@ export async function applyStatusChange(params: {
 }
 
 // 派单页的候选订单：只查本公司、指定状态，按创建时间从早到晚（先来的先派）
-export const DISPATCH_PAGE_LIMIT = 100;
+// 分页 + 搜索：原来的"只取前 100 条"会让列表条数和页签上的数字对不上，改成真分页
+export const DISPATCH_PAGE_SIZE = 50;
 
 export async function listOrdersForDispatch(params: {
   orgId: string;
   status: "created" | "assigned";
+  q?: string; // 单号 / 客户 / 货物，空串 = 不搜
+  page: number;
 }) {
-  return db.order.findMany({
-    where: { organizationId: params.orgId, status: params.status },
-    orderBy: { createdAt: "asc" },
-    take: DISPATCH_PAGE_LIMIT,
-    include: {
-      driver: { select: { name: true } },
-      vehicle: { select: { plateNo: true, vehicleType: true } },
-    },
-  });
+  const q = params.q?.trim() ?? "";
+  const where = {
+    organizationId: params.orgId,
+    status: params.status,
+    ...(q
+      ? {
+          OR: [
+            { orderNo: { contains: q } },
+            { customerName: { contains: q } },
+            { cargoName: { contains: q } },
+          ],
+        }
+      : {}),
+  };
+
+  const [items, total] = await db.$transaction([
+    db.order.findMany({
+      where,
+      orderBy: { createdAt: "asc" },
+      skip: (params.page - 1) * DISPATCH_PAGE_SIZE,
+      take: DISPATCH_PAGE_SIZE,
+      include: {
+        driver: { select: { name: true } },
+        vehicle: { select: { plateNo: true, vehicleType: true } },
+      },
+    }),
+    db.order.count({ where }),
+  ]);
+
+  return { items, total, pageSize: DISPATCH_PAGE_SIZE };
 }
 
 // 只取 id 和状态：Service 用来确认"选中的每一单都在本公司、且都能派"
