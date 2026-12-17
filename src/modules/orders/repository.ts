@@ -244,7 +244,7 @@ export async function listOrdersForDispatch(params: {
 export async function findOrdersForDispatch(params: { orgId: string; ids: string[] }) {
   return db.order.findMany({
     where: { organizationId: params.orgId, id: { in: params.ids } },
-    select: { id: true, status: true },
+    select: { id: true, orderNo: true, status: true, driverId: true },
   });
 }
 
@@ -295,7 +295,14 @@ export async function dispatchOrdersBatch(params: {
       })),
     });
 
-    return { count: updated.count };
+    // 把被改的订单查出来：Service 用新司机 / 旧司机决定给谁发通知
+    // （旧司机由调用方在派单前查到并传进来：oldDriverById）
+    const changed = await tx.order.findMany({
+      where: { id: { in: params.orderIds }, organizationId: params.orgId },
+      select: { id: true, orderNo: true, driverId: true },
+    });
+
+    return { count: updated.count, changed };
   });
 }
 
@@ -565,7 +572,12 @@ export async function cancelOrdersBatch(params: {
       });
     }
 
-    return { count: updated.count };
+    const changed = await tx.order.findMany({
+      where: { id: { in: params.orderIds }, organizationId: params.orgId },
+      select: { id: true, orderNo: true },
+    });
+
+    return { count: updated.count, changed };
   });
 }
 

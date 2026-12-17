@@ -33,6 +33,7 @@ model Organization {
   apiKeys          ApiKey[]
   webhooks         Webhook[]
   contacts         Contact[]
+  notifications    Notification[]
 }
 
 // 用户
@@ -54,6 +55,7 @@ model User {
   vehiclePositions VehiclePosition[] @relation("VehiclePositionDriver")
   stockMovements   StockMovement[]   @relation("StockMovementActor")
   payouts          DriverPayout[]    @relation("DriverPayoutDriver")
+  notifications    Notification[]
 }
 
 // 登录会话：浏览器里那枚"已登录"的凭证对应的记录
@@ -388,4 +390,23 @@ model WebhookDelivery {
   createdAt  DateTime @default(now())
 
   @@index([webhookId, createdAt])
+}
+
+// ===== 站内通知（阶段 7）=====
+// 给某个人（或某个角色）发一条站内消息，读没读用 readAt 记录
+model Notification {
+  id              String       @id @default(cuid())
+  organizationId  String
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  userId          String
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title           String
+  body            String?
+  link            String? // 点进去看哪里，如 /console/orders/<id>
+  readAt          DateTime?
+  createdAt       DateTime     @default(now())
+
+  @@index([organizationId, userId, readAt])
+  @@index([organizationId, createdAt])
 }

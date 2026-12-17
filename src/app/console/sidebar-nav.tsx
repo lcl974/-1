@@ -15,15 +15,26 @@ export function SidebarNav({
   showFleet,
   showDispatch,
   showDriverApp = false,
+  unreadCount = 0,
 }: {
   showFleet: boolean;
   showDispatch: boolean;
   showDriverApp?: boolean;
+  unreadCount?: number;
 }) {
   const pathname = usePathname();
 
   const groups: { label: string | null; items: NavItem[] }[] = [
-    { label: null, items: [{ href: "/console", label: "概览", exact: true }] },
+    {
+      label: null,
+      items: [
+        { href: "/console", label: "概览", exact: true },
+        {
+          href: "/console/notifications",
+          label: unreadCount > 0 ? `消息（${unreadCount}）` : "消息",
+        },
+      ],
+    },
     {
       label: "数据",
       items: [

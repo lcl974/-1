@@ -6,6 +6,7 @@ import * as repo from "./repository";
 import * as pricingService from "@/modules/pricing/service";
 import * as customerService from "@/modules/customer/service";
 import * as openApi from "@/modules/openapi/service";
+import * as notificationService from "@/modules/notification/service";
 import {
   distanceBetweenCoords,
   recommendDrivers,
@@ -372,6 +373,23 @@ export async function dispatchOrders(ctx: Ctx, input: DispatchOrdersInput) {
       summary: `${driver.name} · ${vehicle.plateNo}`,
     });
 
+    // 站内通知：新司机收到「派了新单」；改派时原来的司机收到「被改派走了」
+    const newDriverIds = [driver.id];
+    const oldDriverIds = orders.map((o) => o.driverId).filter((id): id is string => !!id && id !== driver.id);
+    await notificationService.notifyUsers(ctx.orgId, newDriverIds, {
+      title:
+        fromStatus === "assigned"
+          ? "有订单改派给你"
+          : "新订单派给你",
+      body: orders.map((o) => o.orderNo).join("、"),
+    });
+    if (oldDriverIds.length > 0) {
+      await notificationService.notifyUsers(ctx.orgId, oldDriverIds, {
+        title: `你的 ${result.count} 单被改派给 ${driver.name}（${vehicle.plateNo}）`,
+        body: orders.map((o) => o.orderNo).join("、"),
+      });
+    }
+
     return {
       count: result.count,
       driverName: driver.name,
@@ -495,6 +513,12 @@ export async function cancelOrders(ctx: Ctx, input: CancelOrdersInput) {
       orders,
       cancellableStatuses: [...CANCELLABLE_STATUSES],
       actorId: ctx.userId,
+    });
+    // 站内通知：给调度们发一条「订单被取消」（操作人是调度的话也会收到，方便留痕）
+    await notificationService.notifyRole(ctx.orgId, "dispatcher", {
+      title: `订单被取消：${result.count} 单`,
+      body: result.changed.map((o) => o.orderNo).join("、"),
+      link: "/console/orders",
     });
     return { count: result.count };
   } catch (error) {
