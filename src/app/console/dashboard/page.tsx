@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { ctxFromUser } from "@/lib/ctx";
 import { requireUser } from "@/modules/iam/current-user";
 import { canManageOrders, getDashboardData } from "@/modules/orders/service";
+import { AutoRefresh } from "./auto-refresh";
 import { CoordGrid } from "./coord-grid";
 
 export const dynamic = "force-dynamic";
@@ -31,12 +32,15 @@ export default async function DashboardPage() {
             {user.organization.name} · 当前在途和待派单情况
           </p>
         </div>
-        <Link
-          className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:border-slate-500 hover:text-white"
-          href="/console/dispatch"
-        >
-          去派单 →
-        </Link>
+        <div className="flex items-center gap-3">
+          <AutoRefresh />
+          <Link
+            className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:border-slate-500 hover:text-white"
+            href="/console/dispatch"
+          >
+            去派单 →
+          </Link>
+        </div>
       </div>
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
