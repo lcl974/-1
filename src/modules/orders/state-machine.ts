@@ -64,3 +64,21 @@ export function canTransition(from: string, to: string): boolean {
 export function transitionLabel(from: string, to: string): string {
   return TRANSITION_LABEL[`${from}->${to}`] ?? (isOrderStatus(to) ? STATUS_LABEL[to] : to);
 }
+
+// 订单动态时间线里「做了什么」的标题：统一由状态机构造，页面不再自己拼文案
+export function activityTitle(activity: {
+  type: string;
+  fromStatus: string | null;
+  toStatus: string | null;
+  note: string | null;
+}): string {
+  if (activity.type === "created") return "创建了订单";
+  if (activity.type === "assigned") {
+    return `${activity.fromStatus === "assigned" ? "重新派单" : "派单"}：${activity.note ?? ""}`;
+  }
+  if (activity.fromStatus && activity.toStatus) {
+    return `${transitionLabel(activity.fromStatus, activity.toStatus)}「${STATUS_LABEL[activity.toStatus as OrderStatus]}」`;
+  }
+  if (activity.toStatus) return `更新为「${activity.toStatus}」`;
+  return "更新了订单";
+}

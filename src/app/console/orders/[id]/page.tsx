@@ -9,6 +9,7 @@ import {
   getStatusActionTargets,
 } from "@/modules/orders/service";
 import {
+  activityTitle,
   isOrderStatus,
   STATUS_LABEL,
   transitionLabel,
@@ -180,22 +181,9 @@ export default async function OrderDetailPage({
         <h2 className="text-sm font-medium text-slate-300">订单动态</h2>
         <ol className="mt-4 space-y-4">
           {order.activities.map((a) => {
-            let title: React.ReactNode;
-            let note: string | null = null;
-
-            if (a.type === "created") {
-              title = "创建了订单";
-            } else if (a.type === "assigned") {
-              title = `${a.fromStatus === "assigned" ? "重新派单" : "派单"}：${a.note ?? ""}`;
-            } else {
-              title = (
-                <>
-                  {a.fromStatus ? `「${statusText(a.fromStatus)}」 → ` : ""}
-                  {a.toStatus ? `「${statusText(a.toStatus)}」` : "更新了订单"}
-                </>
-              );
-              note = a.note;
-            }
+            // 动态标题统一由状态机构造（activityTitle），页面只负责展示
+            const title = activityTitle(a);
+            const note = a.type === "created" || a.type === "assigned" ? null : a.note;
 
             return (
               <li key={a.id} className="relative border-l border-slate-800 pl-4">
