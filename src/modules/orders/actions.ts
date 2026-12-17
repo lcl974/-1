@@ -5,7 +5,11 @@ import { redirect } from "next/navigation";
 import { ctxFromUser } from "@/lib/ctx";
 import { AppError } from "@/lib/errors";
 import { requireUser } from "@/modules/iam/current-user";
-import { changeStatusSchema, createOrderSchema } from "./schema";
+import {
+  assignOrderSchema,
+  changeStatusSchema,
+  createOrderSchema,
+} from "./schema";
 import * as service from "./service";
 
 // Action 层：页面表单调用的"服务器函数"。
@@ -84,4 +88,32 @@ export async function changeStatusAction(
   revalidatePath("/console");
 
   return null; // 成功：清掉之前的错误提示
+}
+
+export async function assignOrderAction(
+  _prev: OrderActionState,
+  formData: FormData,
+): Promise<OrderActionState> {
+  const user = await requireUser();
+
+  const parsed = assignOrderSchema.safeParse({
+    orderId: formData.get("orderId"),
+    driverId: formData.get("driverId"),
+    vehicleId: formData.get("vehicleId"),
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "请选择司机和车辆" };
+  }
+
+  try {
+    await service.assignOrder(ctxFromUser(user), parsed.data);
+  } catch (error) {
+    return { error: messageOf(error) };
+  }
+
+  revalidatePath(`/console/orders/${parsed.data.orderId}`);
+  revalidatePath("/console/orders");
+  revalidatePath("/console");
+
+  return null;
 }

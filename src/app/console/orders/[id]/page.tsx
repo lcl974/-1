@@ -2,15 +2,20 @@ import Link from "next/link";
 import { ctxFromUser } from "@/lib/ctx";
 import { AppError } from "@/lib/errors";
 import { formatDateTime, formatMoney } from "@/lib/format";
+import * as fleetService from "@/modules/fleet/service";
 import { requireUser } from "@/modules/iam/current-user";
-import { canManageOrders, getOrderDetail } from "@/modules/orders/service";
+import {
+  canManageOrders,
+  getOrderDetail,
+  getStatusActionTargets,
+} from "@/modules/orders/service";
 import {
   isOrderStatus,
-  nextStatuses,
   STATUS_LABEL,
   transitionLabel,
 } from "@/modules/orders/state-machine";
 import { StatusBadge } from "@/modules/orders/ui/status-badge";
+import { AssignForm } from "./assign-form";
 import { StatusActions } from "./status-actions";
 
 export const dynamic = "force-dynamic";
@@ -42,13 +47,14 @@ export default async function OrderDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const user = await requireUser();
+  const ctx = ctxFromUser(user);
   const { id } = await params;
 
   let order;
   try {
-    order = await getOrderDetail(ctxFromUser(user), id);
+    order = await getOrderDetail(ctx, id);
   } catch (error) {
-    // 订单不存在，或者是别家公司的订单：同一句提示，不泄露"这个 id 存在"
+    // 订单不存在、是别家公司的、或者是司机但没派给他：同一句提示，不泄露订单是否存在
     if (error instanceof AppError) {
       return (
         <div className="mx-auto max-w-2xl rounded-2xl border border-slate-800 bg-slate-900/40 p-10 text-center">
@@ -66,12 +72,19 @@ export default async function OrderDetailPage({
   }
 
   const canManage = canManageOrders(user.role);
-  const steps = canManage
-    ? nextStatuses(order.status).map((to) => ({
-        to,
-        label: transitionLabel(order.status, to),
-      }))
-    : [];
+  const canAssign =
+    canManage && (order.status === "created" || order.status === "assigned");
+  const assignable = canAssign
+    ? await fleetService.listAssignable(ctx)
+    : { drivers: [], vehicles: [] };
+
+  // 和 Service 用同一个函数决定显示哪些按钮：页面少写一套权限判断
+  const steps = getStatusActionTargets(ctx, order).map((to) => ({
+    to,
+    label: transitionLabel(order.status, to),
+  }));
+
+  const ended = order.status === "delivered" || order.status === "cancelled";
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -109,6 +122,46 @@ export default async function OrderDetailPage({
 
       <section className="mt-4 rounded-2xl border border-slate-800 bg-slate-900/40 p-6">
         <div className="flex items-center justify-between gap-3">
+          <h2 className="text-sm font-medium text-slate-300">派单信息</h2>
+          {!order.driver && (
+            <span className="text-xs text-slate-500">还未派单</span>
+          )}
+        </div>
+
+        <dl className="mt-4 grid gap-x-6 gap-y-4 sm:grid-cols-2">
+          <Info label="司机" value={order.driver?.name ?? "—"} />
+          <Info
+            label="车辆"
+            value={
+              order.vehicle
+                ? `${order.vehicle.plateNo}${order.vehicle.vehicleType ? ` · ${order.vehicle.vehicleType}` : ""}`
+                : "—"
+            }
+          />
+          <Info
+            label="派单时间"
+            value={order.assignedAt ? formatDateTime(order.assignedAt) : "—"}
+          />
+        </dl>
+
+        {canAssign && (
+          <AssignForm
+            currentDriverId={order.driverId}
+            currentVehicleId={order.vehicleId}
+            drivers={assignable.drivers.map((d) => ({ id: d.id, name: d.name }))}
+            orderId={order.id}
+            reassign={order.status === "assigned"}
+            vehicles={assignable.vehicles.map((v) => ({
+              id: v.id,
+              plateNo: v.plateNo,
+              vehicleType: v.vehicleType,
+            }))}
+          />
+        )}
+      </section>
+
+      <section className="mt-4 rounded-2xl border border-slate-800 bg-slate-900/40 p-6">
+        <div className="flex items-center justify-between gap-3">
           <h2 className="text-sm font-medium text-slate-300">推进订单</h2>
           <span className="text-xs text-slate-500">当前：{statusText(order.status)}</span>
         </div>
@@ -117,7 +170,9 @@ export default async function OrderDetailPage({
           <StatusActions orderId={order.id} steps={steps} />
         ) : (
           <p className="mt-3 text-sm text-slate-500">
-            {canManage ? "订单已结束，没有可执行的操作。" : "当前身份为司机，只能查看，不能修改订单。"}
+            {ended
+              ? "订单已结束，没有可执行的操作。"
+              : "当前身份只能查看，不能修改订单。"}
           </p>
         )}
       </section>
@@ -125,26 +180,36 @@ export default async function OrderDetailPage({
       <section className="mt-4 rounded-2xl border border-slate-800 bg-slate-900/40 p-6">
         <h2 className="text-sm font-medium text-slate-300">订单动态</h2>
         <ol className="mt-4 space-y-4">
-          {order.activities.map((a) => (
-            <li key={a.id} className="relative border-l border-slate-800 pl-4">
-              <span className="absolute -left-[5px] top-1.5 h-2.5 w-2.5 rounded-full border border-slate-700 bg-slate-900" />
-              <p className="text-sm text-slate-200">
-                {a.type === "created" ? (
-                  "创建了订单"
-                ) : (
-                  <>
-                    {a.fromStatus ? `「${statusText(a.fromStatus)}」 → ` : ""}
-                    {a.toStatus ? `「${statusText(a.toStatus)}」` : "更新了订单"}
-                  </>
-                )}
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                {formatDateTime(a.createdAt)}
-                {a.actor ? ` · ${a.actor.name}` : ""}
-              </p>
-              {a.note && <p className="mt-1 text-xs text-slate-400">备注：{a.note}</p>}
-            </li>
-          ))}
+          {order.activities.map((a) => {
+            let title: React.ReactNode;
+            let note: string | null = null;
+
+            if (a.type === "created") {
+              title = "创建了订单";
+            } else if (a.type === "assigned") {
+              title = `${a.fromStatus === "assigned" ? "重新派单" : "派单"}：${a.note ?? ""}`;
+            } else {
+              title = (
+                <>
+                  {a.fromStatus ? `「${statusText(a.fromStatus)}」 → ` : ""}
+                  {a.toStatus ? `「${statusText(a.toStatus)}」` : "更新了订单"}
+                </>
+              );
+              note = a.note;
+            }
+
+            return (
+              <li key={a.id} className="relative border-l border-slate-800 pl-4">
+                <span className="absolute -left-[5px] top-1.5 h-2.5 w-2.5 rounded-full border border-slate-700 bg-slate-900" />
+                <p className="text-sm text-slate-200">{title}</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {formatDateTime(a.createdAt)}
+                  {a.actor ? ` · ${a.actor.name}` : ""}
+                </p>
+                {note && <p className="mt-1 text-xs text-slate-400">备注：{note}</p>}
+              </li>
+            );
+          })}
         </ol>
       </section>
     </div>

@@ -22,6 +22,7 @@ model Organization {
   users           User[]
   orders          Order[]
   orderActivities OrderActivity[]
+  vehicles        Vehicle[]
 }
 
 // 用户
@@ -38,6 +39,7 @@ model User {
 
   sessions        Session[]
   createdOrders   Order[]         @relation("OrderCreatedBy")
+  drivingOrders   Order[]         @relation("OrderDriver")
   orderActivities OrderActivity[] @relation("OrderActivityActor")
 }
 
@@ -55,6 +57,24 @@ model Session {
   @@index([userId])
 }
 
+// 车辆（车队）
+model Vehicle {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  plateNo     String // 车牌号，如 浙E8K521（同一家公司内唯一）
+  vehicleType String? // 面包车 / 厢式货车 / 平板车 …
+  capacityKg  Int? // 载重（公斤）
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  orders Order[]
+
+  @@unique([organizationId, plateNo])
+  @@index([organizationId, isActive])
+}
+
 // 订单：整个物流系统的第一条主线
 model Order {
   id             String       @id @default(cuid())
@@ -62,7 +82,7 @@ model Order {
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   orderNo String // 给人看的单号，如 YC-20261217-0001（同一家公司内唯一）
-  status  String @default("created") // created | in_transit | delivered | cancelled
+  status  String @default("created") // created | assigned | in_transit | delivered | cancelled
 
   customerName  String
   customerPhone String?
@@ -72,6 +92,13 @@ model Order {
   destAddress   String
   amountCents   Int? // 运费，单位"分"。钱不用小数存，避免 0.1 + 0.2 ≠ 0.3
   remark        String?
+
+  // 派单：把订单交给哪个司机、哪辆车
+  driverId   String?
+  driver     User?    @relation("OrderDriver", fields: [driverId], references: [id], onDelete: SetNull)
+  vehicleId  String?
+  vehicle    Vehicle? @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  assignedAt DateTime?
 
   createdById String?
   createdBy   User?   @relation("OrderCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
@@ -84,9 +111,10 @@ model Order {
   @@unique([organizationId, orderNo])
   @@index([organizationId, status])
   @@index([organizationId, createdAt])
+  @@index([organizationId, driverId, status])
 }
 
-// 订单动态：建单、每次状态流转都记一条，详情页按时间线显示
+// 订单动态：建单、派单、每次状态流转都记一条，详情页按时间线显示
 model OrderActivity {
   id             String       @id @default(cuid())
   organizationId String

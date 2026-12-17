@@ -1,5 +1,7 @@
 // 种子数据：给空数据库塞几条能看的示例数据
-// 运行：npx prisma db seed（重复运行不会重复创建）
+// 运行：npx prisma db seed
+// 说明：示例车辆、示例订单（YC-...-0001 ~ 0005）每次运行都会恢复成下面的演示状态；
+//       你自己新建的订单（0006 起）和注册的账号不会被删除。
 import { PrismaClient } from "@prisma/client";
 import { randomBytes, scryptSync } from "node:crypto";
 
@@ -38,12 +40,34 @@ async function main() {
 
   const owner = await prisma.user.findUnique({ where: { email: "anji@demo.com" } });
   const dispatcher = await prisma.user.findUnique({ where: { email: "zhang@demo.com" } });
+  const driverLi = await prisma.user.findUnique({ where: { email: "li@demo.com" } });
+
+  // 示例车辆（同一家公司里车牌号唯一）
+  const vehicleSpecs = [
+    { plateNo: "浙E8K521", vehicleType: "厢式货车", capacityKg: 2000 },
+    { plateNo: "浙E6T902", vehicleType: "面包车", capacityKg: 800 },
+  ];
+  const vehicleByPlate = {};
+  for (const v of vehicleSpecs) {
+    vehicleByPlate[v.plateNo] = await prisma.vehicle.upsert({
+      where: {
+        organizationId_plateNo: { organizationId: org.id, plateNo: v.plateNo },
+      },
+      update: { vehicleType: v.vehicleType, capacityKg: v.capacityKg, isActive: true },
+      create: { ...v, organizationId: org.id },
+    });
+  }
+  const truck = vehicleByPlate["浙E8K521"];
+  const van = vehicleByPlate["浙E6T902"];
 
   // 时间基准：让动态时间线看起来像真的一样有先后
   const now = Date.now();
   const MIN = 60 * 1000;
   const HOUR = 60 * MIN;
 
+  // 5 条示例订单刚好覆盖 5 种状态：
+  // 0001 待处理（未派单）· 0002 已派单（李司机）· 0003 运输中（李司机）
+  // 0004 已送达（李司机）· 0005 已取消（未派单，所以司机看不到）
   const demoOrders = [
     {
       orderNo: "YC-20261217-0001",
@@ -56,18 +80,20 @@ async function main() {
       destAddress: "安吉县昌硕街道城东便利店",
       amountCents: 18000,
       remark: "上午 10 点前送到，卸货在门口",
+      driverId: null,
+      vehicleId: null,
       timeline: [
         {
           type: "created",
           toStatus: "created",
           actorId: owner.id,
-          at: new Date(now - 20 * MIN),
+          at: new Date(now - 30 * MIN),
         },
       ],
     },
     {
       orderNo: "YC-20261217-0002",
-      status: "in_transit",
+      status: "assigned",
       customerName: "老张水果店",
       customerPhone: "13900002222",
       cargoName: "当季水果 15 箱",
@@ -75,27 +101,29 @@ async function main() {
       originAddress: "安吉县农副产品批发市场",
       destAddress: "安吉县孝丰镇老张水果店",
       amountCents: 26000,
-      remark: null,
+      remark: "明早 7 点前到市场装货",
+      driverId: driverLi.id,
+      vehicleId: truck.id,
       timeline: [
         {
           type: "created",
           toStatus: "created",
           actorId: owner.id,
-          at: new Date(now - 5 * HOUR),
+          at: new Date(now - 2 * HOUR),
         },
         {
-          type: "status_changed",
+          type: "assigned",
           fromStatus: "created",
-          toStatus: "in_transit",
+          toStatus: "assigned",
           actorId: dispatcher.id,
-          note: "已装车出发",
-          at: new Date(now - 3 * HOUR),
+          note: "李司机 · 浙E8K521",
+          at: new Date(now - 90 * MIN),
         },
       ],
     },
     {
       orderNo: "YC-20261217-0003",
-      status: "delivered",
+      status: "in_transit",
       customerName: "顺发五金建材",
       customerPhone: "13700003333",
       cargoName: "五金配件 8 箱",
@@ -104,69 +132,156 @@ async function main() {
       destAddress: "安吉县梅溪镇顺发五金",
       amountCents: 42000,
       remark: "货到付款已结清",
+      driverId: driverLi.id,
+      vehicleId: van.id,
       timeline: [
         {
           type: "created",
           toStatus: "created",
           actorId: owner.id,
+          at: new Date(now - 6 * HOUR),
+        },
+        {
+          type: "assigned",
+          fromStatus: "created",
+          toStatus: "assigned",
+          actorId: dispatcher.id,
+          note: "李司机 · 浙E6T902",
+          at: new Date(now - 5 * HOUR),
+        },
+        {
+          type: "status_changed",
+          fromStatus: "assigned",
+          toStatus: "in_transit",
+          actorId: driverLi.id,
+          note: "已装车出发",
+          at: new Date(now - 4 * HOUR),
+        },
+      ],
+    },
+    {
+      orderNo: "YC-20261217-0004",
+      status: "delivered",
+      customerName: "安吉白茶合作社",
+      customerPhone: "13600004444",
+      cargoName: "茶叶礼盒 30 箱",
+      cargoWeightKg: 150,
+      originAddress: "安吉县溪龙乡白茶市场",
+      destAddress: "安吉县昌硕街道特产门店",
+      amountCents: 36000,
+      remark: "轻拿轻放，不能挤压",
+      driverId: driverLi.id,
+      vehicleId: truck.id,
+      timeline: [
+        {
+          type: "created",
+          toStatus: "created",
+          actorId: owner.id,
+          at: new Date(now - 28 * HOUR),
+        },
+        {
+          type: "assigned",
+          fromStatus: "created",
+          toStatus: "assigned",
+          actorId: dispatcher.id,
+          note: "李司机 · 浙E8K521",
           at: new Date(now - 26 * HOUR),
         },
         {
           type: "status_changed",
-          fromStatus: "created",
+          fromStatus: "assigned",
           toStatus: "in_transit",
-          actorId: dispatcher.id,
+          actorId: driverLi.id,
           note: "已装车出发",
-          at: new Date(now - 22 * HOUR),
+          at: new Date(now - 25 * HOUR),
         },
         {
           type: "status_changed",
           fromStatus: "in_transit",
           toStatus: "delivered",
-          actorId: dispatcher.id,
+          actorId: driverLi.id,
           note: "客户已签收",
-          at: new Date(now - 18 * HOUR),
+          at: new Date(now - 21 * HOUR),
+        },
+      ],
+    },
+    {
+      orderNo: "YC-20261217-0005",
+      status: "cancelled",
+      customerName: "城北装修队",
+      customerPhone: "13500005555",
+      cargoName: "瓷砖 40 箱",
+      cargoWeightKg: 800,
+      originAddress: "安吉县建材市场 B 区",
+      destAddress: "安吉县递铺街道城北工地",
+      amountCents: 30000,
+      remark: "工地临时改期，先取消",
+      driverId: null,
+      vehicleId: null,
+      timeline: [
+        {
+          type: "created",
+          toStatus: "created",
+          actorId: owner.id,
+          at: new Date(now - 8 * HOUR),
+        },
+        {
+          type: "status_changed",
+          fromStatus: "created",
+          toStatus: "cancelled",
+          actorId: dispatcher.id,
+          note: "工地临时改期",
+          at: new Date(now - 7 * HOUR),
         },
       ],
     },
   ];
 
   for (const { timeline, ...orderData } of demoOrders) {
+    const assignedStep = timeline.find((s) => s.type === "assigned");
+    const data = {
+      ...orderData,
+      createdAt: timeline[0].at,
+      assignedAt: assignedStep ? assignedStep.at : null,
+      createdById: owner.id,
+    };
+
     const order = await prisma.order.upsert({
       where: {
         organizationId_orderNo: { organizationId: org.id, orderNo: orderData.orderNo },
       },
-      update: {}, // 已经有了就不动，保留你在页面/Studio 里改过的状态
+      update: data, // 每次重新 seed 都把 5 条示例订单恢复成演示状态
       create: {
-        ...orderData,
+        ...data,
+        orderNo: orderData.orderNo,
         organizationId: org.id,
-        createdById: owner.id,
-        createdAt: timeline[0].at,
       },
     });
 
-    const activityCount = await prisma.orderActivity.count({ where: { orderId: order.id } });
-    if (activityCount === 0) {
-      for (const step of timeline) {
-        await prisma.orderActivity.create({
-          data: {
-            organizationId: org.id,
-            orderId: order.id,
-            type: step.type,
-            fromStatus: step.fromStatus ?? null,
-            toStatus: step.toStatus ?? null,
-            note: step.note ?? null,
-            actorId: step.actorId,
-            createdAt: step.at,
-          },
-        });
-      }
+    // 示例订单的动态按时间线重建，保证和上面的状态对得上
+    await prisma.orderActivity.deleteMany({
+      where: { organizationId: org.id, orderId: order.id },
+    });
+    for (const step of timeline) {
+      await prisma.orderActivity.create({
+        data: {
+          organizationId: org.id,
+          orderId: order.id,
+          type: step.type,
+          fromStatus: step.fromStatus ?? null,
+          toStatus: step.toStatus ?? null,
+          note: step.note ?? null,
+          actorId: step.actorId,
+          createdAt: step.at,
+        },
+      });
     }
   }
 
   console.log("示例账号已就绪（密码都是 demo1234）：");
   for (const p of people) console.log(" -", p.email, "→", p.role);
-  console.log("示例订单已就绪：" + demoOrders.length + " 单");
+  console.log("示例车辆已就绪：" + vehicleSpecs.length + " 辆");
+  console.log("示例订单已就绪：" + demoOrders.length + " 单（待处理/已派单/运输中/已送达/已取消各 1 单）");
 }
 
 main()

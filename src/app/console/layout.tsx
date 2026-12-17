@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { logoutAction } from "@/modules/iam/actions";
 import { getCurrentUser } from "@/modules/iam/current-user";
+import { canManageFleet } from "@/modules/fleet/service";
 import { SidebarNav } from "./sidebar-nav";
 
 const roleLabel: Record<string, string> = {
@@ -21,7 +22,7 @@ export default async function ConsoleLayout({
 
   return (
     <div className="flex min-h-screen">
-      <aside className="flex w-60 shrink-0 flex-col border-r border-slate-800 bg-slate-900/40 p-4">
+      <aside className="flex w-52 shrink-0 flex-col border-r border-slate-800 bg-slate-900/40 p-4 lg:w-60">
         <Link className="mb-8 flex items-center gap-2.5 px-2" href="/console">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-400 to-sky-500 text-xs font-bold text-slate-950">
             运
@@ -31,7 +32,7 @@ export default async function ConsoleLayout({
           </span>
         </Link>
 
-        <SidebarNav />
+        <SidebarNav showFleet={canManageFleet(user.role)} />
 
         <div className="mt-auto space-y-3 border-t border-slate-800 pt-4">
           <div className="px-1">
@@ -49,7 +50,7 @@ export default async function ConsoleLayout({
         </div>
       </aside>
 
-      <main className="min-w-0 flex-1 p-8">{children}</main>
+      <main className="min-w-0 flex-1 p-5 lg:p-8">{children}</main>
     </div>
   );
 }

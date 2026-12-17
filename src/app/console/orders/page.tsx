@@ -51,7 +51,9 @@ export default async function OrdersPage({
         <div>
           <h1 className="text-2xl font-semibold">订单</h1>
           <p className="mt-1 text-sm text-slate-400">
-            共 {total} 单 · 只显示 {user.organization.name} 自己的订单
+            {user.role === "driver"
+              ? `共 ${total} 单 · 只显示派给你的订单`
+              : `共 ${total} 单 · 只显示 ${user.organization.name} 自己的订单`}
           </p>
         </div>
         {canManage && (
@@ -105,21 +107,21 @@ export default async function OrdersPage({
             )}
           </div>
         ) : (
-          <table className="w-full min-w-[680px] table-fixed text-left text-sm">
+          <table className="w-full min-w-[540px] table-fixed text-left text-sm">
             <thead className="bg-slate-900/60 text-xs text-slate-400">
               <tr>
-                <th className="w-[152px] px-3 py-3 font-normal">订单号 / 创建时间</th>
-                <th className="w-[110px] px-3 py-3 font-normal">客户</th>
-                <th className="w-[124px] px-3 py-3 font-normal">货物</th>
-                <th className="px-3 py-3 font-normal">路线</th>
-                <th className="w-[76px] px-3 py-3 font-normal">运费</th>
-                <th className="w-[72px] px-3 py-3 font-normal">状态</th>
+                <th className="w-[132px] px-2 py-3 font-normal">订单号 / 创建时间</th>
+                <th className="w-[88px] px-2 py-3 font-normal">客户</th>
+                <th className="w-[96px] px-2 py-3 font-normal">货物</th>
+                <th className="px-2 py-3 font-normal">路线</th>
+                <th className="w-[78px] px-2 py-3 font-normal">运费</th>
+                <th className="w-[72px] px-2 py-3 font-normal">状态</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800">
               {items.map((o) => (
                 <tr key={o.id} className="hover:bg-slate-900/40">
-                  <td className="px-3 py-2.5">
+                  <td className="px-2 py-2.5">
                     <Link
                       className="block truncate font-mono text-xs text-indigo-300 hover:text-indigo-200"
                       href={`/console/orders/${o.id}`}
@@ -130,22 +132,22 @@ export default async function OrdersPage({
                       {formatDateTime(o.createdAt)}
                     </span>
                   </td>
-                  <td className="truncate px-3 py-2.5" title={o.customerName}>
+                  <td className="truncate px-2 py-2.5" title={o.customerName}>
                     {o.customerName}
                   </td>
-                  <td className="truncate px-3 py-2.5 text-slate-300" title={o.cargoName}>
+                  <td className="truncate px-2 py-2.5 text-slate-300" title={o.cargoName}>
                     {o.cargoName}
                   </td>
                   <td
-                    className="truncate px-3 py-2.5 text-xs text-slate-400"
+                    className="truncate px-2 py-2.5 text-xs text-slate-400"
                     title={`${o.originAddress} → ${o.destAddress}`}
                   >
                     {o.originAddress} → {o.destAddress}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2.5 text-slate-300">
+                  <td className="truncate px-2 py-2.5 text-slate-300" title={formatMoney(o.amountCents)}>
                     {formatMoney(o.amountCents)}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2.5">
+                  <td className="whitespace-nowrap px-2 py-2.5">
                     <StatusBadge status={o.status} />
                   </td>
                 </tr>

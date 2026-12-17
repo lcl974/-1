@@ -7,6 +7,21 @@ import { z } from "zod";
 const emptyToUndefined = (v: unknown) =>
   v == null || (typeof v === "string" && v.trim() === "") ? undefined : v;
 
+// 必填文本：表单里没这个字段时 FormData.get 返回 null，先转成空串，
+// 这样一定会走到我们写的中文提示，而不是 Zod 默认的英文。
+function requiredText(
+  emptyMessage: string,
+  min: number,
+  minMessage: string,
+  max: number,
+  maxMessage: string,
+) {
+  return z.preprocess(
+    (v) => (v == null ? "" : v),
+    z.string({ error: emptyMessage }).trim().min(min, minMessage).max(max, maxMessage),
+  );
+}
+
 function optionalText(max: number, message: string) {
   return z.preprocess(emptyToUndefined, z.string().trim().max(max, message).optional());
 }
@@ -24,28 +39,24 @@ function optionalInt(label: string, min: number, max: number) {
 }
 
 export const createOrderSchema = z.object({
-  customerName: z
-    .string({ error: "请填写客户名称" })
-    .trim()
-    .min(1, "请填写客户名称")
-    .max(50, "客户名称太长了"),
+  customerName: requiredText("请填写客户名称", 1, "请填写客户名称", 50, "客户名称太长了"),
   customerPhone: optionalText(30, "客户电话太长了"),
-  cargoName: z
-    .string({ error: "请填写货物名称" })
-    .trim()
-    .min(1, "请填写货物名称")
-    .max(50, "货物名称太长了"),
+  cargoName: requiredText("请填写货物名称", 1, "请填写货物名称", 50, "货物名称太长了"),
   cargoWeightKg: optionalInt("重量", 1, 100000),
-  originAddress: z
-    .string({ error: "请填写起点地址" })
-    .trim()
-    .min(2, "起点地址至少 2 个字")
-    .max(120, "起点地址太长了"),
-  destAddress: z
-    .string({ error: "请填写终点地址" })
-    .trim()
-    .min(2, "终点地址至少 2 个字")
-    .max(120, "终点地址太长了"),
+  originAddress: requiredText(
+    "请填写起点地址",
+    2,
+    "起点地址至少 2 个字",
+    120,
+    "起点地址太长了",
+  ),
+  destAddress: requiredText(
+    "请填写终点地址",
+    2,
+    "终点地址至少 2 个字",
+    120,
+    "终点地址太长了",
+  ),
   // 用户填"元"，Service 里转成"分"存库
   amountYuan: z.preprocess(
     emptyToUndefined,
@@ -59,19 +70,34 @@ export const createOrderSchema = z.object({
 });
 
 export const changeStatusSchema = z.object({
-  orderId: z.string().min(1, "缺少订单编号"),
-  to: z.string().min(1, "缺少目标状态"),
+  orderId: requiredText("缺少订单编号", 1, "缺少订单编号", 100, "订单编号太长了"),
+  to: requiredText("缺少目标状态", 1, "缺少目标状态", 50, "目标状态不对"),
   note: optionalText(200, "备注最多 200 字"),
+});
+
+// 派单：必须指定一名本公司的司机和一辆在用的车
+export const assignOrderSchema = z.object({
+  orderId: requiredText("缺少订单编号", 1, "缺少订单编号", 100, "订单编号太长了"),
+  driverId: requiredText("请选择司机", 1, "请选择司机", 100, "司机参数不对"),
+  vehicleId: requiredText("请选择车辆", 1, "请选择车辆", 100, "车辆参数不对"),
 });
 
 // 列表页的网址参数不可信（用户能随便改 ?status=hack&page=-5），一律兜底
 export const listOrdersQuerySchema = z.object({
   status: z
-    .enum(["all", "created", "in_transit", "delivered", "cancelled"])
+    .enum([
+      "all",
+      "created",
+      "assigned",
+      "in_transit",
+      "delivered",
+      "cancelled",
+    ])
     .catch("all"),
   page: z.coerce.number().int().min(1).catch(1),
 });
 
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type ChangeStatusInput = z.infer<typeof changeStatusSchema>;
+export type AssignOrderInput = z.infer<typeof assignOrderSchema>;
 export type ListOrdersQuery = z.infer<typeof listOrdersQuerySchema>;

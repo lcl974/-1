@@ -9,11 +9,14 @@ export const ORDER_PAGE_SIZE = 20;
 
 export async function listOrders(params: {
   orgId: string;
+  // 司机只能看派给自己的单：由 Service 按登录身份决定传不传
+  driverId?: string;
   status: OrderStatus | "all";
   page: number;
 }) {
   const where = {
     organizationId: params.orgId,
+    ...(params.driverId ? { driverId: params.driverId } : {}),
     ...(params.status === "all" ? {} : { status: params.status }),
   };
 
@@ -32,13 +35,24 @@ export async function listOrders(params: {
   return { items, total, pageSize: ORDER_PAGE_SIZE };
 }
 
-export async function findOrderDetail(params: { orgId: string; id: string }) {
+export async function findOrderDetail(params: {
+  orgId: string;
+  id: string;
+  driverId?: string;
+}) {
   // 用 findFirst + organizationId，而不是 findUnique({ where: { id } })：
   // 别人拿到我们公司的订单 id 也查不到，因为组织对不上。
+  // 司机再加一层 driverId 条件：不是派给自己的单，同样查不到。
   return db.order.findFirst({
-    where: { id: params.id, organizationId: params.orgId },
+    where: {
+      id: params.id,
+      organizationId: params.orgId,
+      ...(params.driverId ? { driverId: params.driverId } : {}),
+    },
     include: {
       createdBy: { select: { name: true } },
+      driver: { select: { id: true, name: true, email: true } },
+      vehicle: { select: { id: true, plateNo: true, vehicleType: true } },
       activities: {
         orderBy: { createdAt: "desc" },
         include: { actor: { select: { name: true } } },
@@ -144,10 +158,58 @@ export async function applyStatusChange(params: {
   });
 }
 
-export async function countOrdersByStatus(orgId: string) {
+// 派单 / 重新派单：改订单上的司机和车辆，状态变成"已派单"，同时记一条动态
+export async function assignOrder(params: {
+  orgId: string;
+  orderId: string;
+  fromStatus: string;
+  driverId: string;
+  vehicleId: string;
+  actorId: string;
+  summary: string; // 例如 "李司机 · 浙E8K521"，记进动态里
+}) {
+  return db.$transaction(async (tx) => {
+    const updated = await tx.order.updateMany({
+      where: {
+        id: params.orderId,
+        organizationId: params.orgId,
+        status: params.fromStatus,
+      },
+      data: {
+        status: "assigned",
+        driverId: params.driverId,
+        vehicleId: params.vehicleId,
+        assignedAt: new Date(),
+      },
+    });
+
+    if (updated.count === 0) return null;
+
+    await tx.orderActivity.create({
+      data: {
+        organizationId: params.orgId,
+        orderId: params.orderId,
+        type: "assigned",
+        fromStatus: params.fromStatus,
+        toStatus: "assigned",
+        note: params.summary,
+        actorId: params.actorId,
+      },
+    });
+
+    return tx.order.findFirst({
+      where: { id: params.orderId, organizationId: params.orgId },
+    });
+  });
+}
+
+export async function countOrdersByStatus(params: { orgId: string; driverId?: string }) {
   return db.order.groupBy({
     by: ["status"],
-    where: { organizationId: orgId },
+    where: {
+      organizationId: params.orgId,
+      ...(params.driverId ? { driverId: params.driverId } : {}),
+    },
     _count: { _all: true },
   });
 }
