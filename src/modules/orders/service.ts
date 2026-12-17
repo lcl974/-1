@@ -3,6 +3,11 @@ import type { Ctx } from "@/lib/ctx";
 import { AppError } from "@/lib/errors";
 import * as fleetService from "@/modules/fleet/service";
 import * as repo from "./repository";
+import {
+  recommendDrivers,
+  type DriverCandidate,
+  type DriverRecommendation,
+} from "./recommend";
 import type {
   CancelOrdersInput,
   CreateOrderInput,
@@ -186,6 +191,39 @@ export async function getDispatchBoard(
   const countOf = (status: OrderStatus) =>
     groups.find((g) => g.status === status)?._count._all ?? 0;
 
+  // 推荐司机：司机最近位置 + 在途单数 + 最近车辆载重，先把候选拼出来（同一个订单算一次排序就够了）
+  const [positions, activeByDriver, vehicleByDriver] = await Promise.all([
+    fleetService.latestPositions(ctx).catch(() => []),
+    repo.countActiveOrdersByDriver(ctx.orgId),
+    repo.latestVehicleByDriver(ctx.orgId),
+  ]);
+  const posByDriver = new Map(positions.map((p) => [p.driverId, p]));
+
+  const candidates: DriverCandidate[] = assignable.drivers.map((d) => {
+    const pos = posByDriver.get(d.id);
+    return {
+      id: d.id,
+      name: d.name,
+      lat: pos?.latitude ?? null,
+      lng: pos?.longitude ?? null,
+      reportedAt: pos ? pos.createdAt.toISOString() : null,
+      activeOrders: activeByDriver.get(d.id) ?? 0,
+      vehicleCapacityKg: vehicleByDriver.get(d.id) ?? null,
+    };
+  });
+
+  // 给这一页的待派单订单各算一份推荐（司机候选只拼一次）
+  const recs = new Map<string, DriverRecommendation[]>();
+  for (const o of pending.items) {
+    recs.set(
+      o.id,
+      recommendDrivers(
+        { originLat: o.originLat, originLng: o.originLng, cargoWeightKg: o.cargoWeightKg },
+        candidates,
+      ),
+    );
+  }
+
   return {
     pending: pending.items,
     assigned: assigned.items,
@@ -195,6 +233,9 @@ export async function getDispatchBoard(
     vehicles: assignable.vehicles,
     // 页签上的数字用准确统计（列表是分页取数）
     counts: { pending: countOf("created"), reassign: countOf("assigned") },
+    // 推荐司机数据：司机候选 + 每单的推荐排序
+    candidates,
+    recommendations: recs,
   };
 }
 

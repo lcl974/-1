@@ -5,6 +5,13 @@ import { useState, useTransition, type FormEvent } from "react";
 import { formatMoney } from "@/lib/format";
 import { dispatchOrdersAction, type DispatchActionState } from "@/modules/orders/actions";
 
+export type DispatchRecommendation = {
+  driverId: string;
+  score: number;
+  distanceKm: number | null;
+  reasons: string[];
+};
+
 export type DispatchOrderOption = {
   id: string;
   orderNo: string;
@@ -15,10 +22,13 @@ export type DispatchOrderOption = {
   amountCents: number | null;
   driverName: string | null;
   plateNo: string | null;
+  cargoWeightKg: number | null;
+  recommendations: DispatchRecommendation[];
 };
 
 type DriverOption = { id: string; name: string };
 type VehicleOption = { id: string; plateNo: string; vehicleType: string | null };
+type CandidateOption = { id: string; name: string; activeOrders: number; hasPosition: boolean };
 
 // 派单工作台（客户端表单）：勾选订单 + 选司机/车辆 → 提交给 dispatchOrdersAction。
 // 只有老板 / 调度能看到（页面层先判断，Action 和 Service 还会再拦）。
@@ -27,12 +37,14 @@ export function DispatchBoard({
   orders,
   drivers,
   vehicles,
+  candidates,
   initialOrderIds,
 }: {
   mode: "pending" | "reassign";
   orders: DispatchOrderOption[];
   drivers: DriverOption[];
   vehicles: VehicleOption[];
+  candidates: CandidateOption[];
   initialOrderIds: string[];
 }) {
   // 选中的订单 id 存在浏览器内存里；每个勾选框都是一个 name="orderIds" 的字段，
@@ -55,6 +67,11 @@ export function DispatchBoard({
       setState(result);
     });
   };
+
+  // 推荐司机：选中一单时，按这一单的排序把司机列出来，点一下名字就能选中
+  const selectedOrder = orders.find((o) => selected.includes(o.id)) ?? null;
+  const topRecs = selectedOrder?.recommendations ?? [];
+  const candidateById = new Map(candidates.map((c) => [c.id, c]));
 
   const allChecked = orders.length > 0 && selected.length === orders.length;
   const toggle = (id: string) =>
@@ -148,6 +165,14 @@ export function DispatchBoard({
                         现在：{o.driverName ?? "—"} · {o.plateNo ?? "—"}
                       </span>
                     )}
+                    {o.recommendations.length > 0 && (
+                      <span className="mt-1 block text-xs text-indigo-300/80">
+                        推荐：{o.recommendations[0].driverId && (candidateById.get(o.recommendations[0].driverId)?.name ?? "—")}
+                        {o.recommendations[0].distanceKm != null
+                          ? `（${o.recommendations[0].distanceKm}km）`
+                          : ""}
+                      </span>
+                    )}
                   </span>
                 </label>
               </li>
@@ -175,6 +200,52 @@ export function DispatchBoard({
           </div>
         ) : (
           <>
+            {selectedOrder && topRecs.length > 0 && (
+              <div className="mt-3 rounded-lg border border-indigo-500/20 bg-indigo-500/5 p-2.5">
+                <p className="text-xs font-medium text-indigo-200">
+                  推荐司机 · {selectedOrder.orderNo.slice(-4)} 单
+                </p>
+                <ul className="mt-2 space-y-1.5">
+                  {topRecs.map((r, idx) => {
+                    const c = candidateById.get(r.driverId);
+                    if (!c) return null;
+                    const active = driverId === r.driverId;
+                    return (
+                      <li key={r.driverId}>
+                        <button
+                          className={
+                            "w-full rounded-md border px-2 py-1.5 text-left text-xs transition " +
+                            (active
+                              ? "border-indigo-400 bg-indigo-500/20 text-indigo-100"
+                              : "border-slate-800 bg-slate-950/40 text-slate-300 hover:border-slate-600")
+                          }
+                          onClick={() => setDriverId(r.driverId)}
+                          type="button"
+                        >
+                          <span className="flex items-center justify-between gap-2">
+                            <span className="font-medium">
+                              {idx + 1}. {c.name}
+                              {c.hasPosition ? "" : "（无位置）"}
+                            </span>
+                            <span className="text-slate-400">
+                              {r.distanceKm != null ? `${r.distanceKm}km · ` : ""}
+                              {r.score} 分
+                            </span>
+                          </span>
+                          <span className="mt-0.5 block truncate text-[11px] text-slate-500">
+                            {r.reasons.join(" · ")}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+                  按订单起点到司机最新上报位置的距离、车辆载重、手上在途单数粗略打分，仅供参考。
+                </p>
+              </div>
+            )}
+
             <div className="mt-3 space-y-3">
               <label className="block">
                 <span className="mb-1.5 block text-xs text-slate-500">司机</span>

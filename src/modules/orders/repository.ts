@@ -414,3 +414,38 @@ export async function countActiveDrivers(orgId: string) {
   });
   return rows.length;
 }
+
+// 推荐司机用：每位司机手上有几单还没送达（assigned / in_transit / loaded / arriving）
+export async function countActiveOrdersByDriver(orgId: string) {
+  const rows = await db.order.groupBy({
+    by: ["driverId"],
+    where: {
+      organizationId: orgId,
+      status: { in: ["assigned", "in_transit", "loaded", "arriving"] },
+      driverId: { not: null },
+    },
+    _count: { _all: true },
+  });
+  const map = new Map<string, number>();
+  for (const r of rows) if (r.driverId) map.set(r.driverId, r._count._all);
+  return map;
+}
+
+// 推荐司机用：每位司机最近一次派单开的是哪辆车（按 assignedAt / createdAt 倒序取第一条）
+export async function latestVehicleByDriver(orgId: string) {
+  const rows = await db.order.findMany({
+    where: {
+      organizationId: orgId,
+      driverId: { not: null },
+      vehicleId: { not: null },
+    },
+    orderBy: { createdAt: "desc" },
+    select: { driverId: true, vehicle: { select: { capacityKg: true } } },
+  });
+  const map = new Map<string, number | null>();
+  for (const r of rows) {
+    if (!r.driverId || map.has(r.driverId)) continue;
+    map.set(r.driverId, r.vehicle?.capacityKg ?? null);
+  }
+  return map;
+}

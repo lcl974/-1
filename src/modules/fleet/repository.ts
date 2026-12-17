@@ -97,12 +97,19 @@ export async function insertPosition(data: {
   });
 }
 
-// 每个司机最近一条位置（调度看板用）
+// 每个司机最近一条位置（调度看板 / 推荐司机用）
+// 先按时间倒序取最近 200 条，再在内存里按司机去重（同一司机可能连报好几次）
 export async function latestPositions(orgId: string) {
-  return db.vehiclePosition.findMany({
+  const rows = await db.vehiclePosition.findMany({
     where: { organizationId: orgId },
     orderBy: { createdAt: "desc" },
-    take: 100,
+    take: 200,
     include: { driver: { select: { name: true } } },
+  });
+  const seen = new Set<string>();
+  return rows.filter((r) => {
+    if (seen.has(r.driverId)) return false;
+    seen.add(r.driverId);
+    return true;
   });
 }

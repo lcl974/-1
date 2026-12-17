@@ -52,6 +52,13 @@ export default async function DispatchPage({
     amountCents: o.amountCents,
     driverName: o.driver?.name ?? null,
     plateNo: o.vehicle?.plateNo ?? null,
+    cargoWeightKg: o.cargoWeightKg,
+    recommendations: (board.recommendations.get(o.id) ?? []).slice(0, 3).map((r) => ({
+      driverId: r.driverId,
+      score: r.score,
+      distanceKm: r.distanceKm,
+      reasons: r.reasons,
+    })),
   });
 
   // 页签：默认「待派单」；从订单详情带 ?order= 过来时，自动跳到那一单所在的页签并预选
@@ -140,6 +147,12 @@ export default async function DispatchPage({
         mode={tab}
         orders={orders}
         drivers={board.drivers.map((d) => ({ id: d.id, name: d.name }))}
+        candidates={board.candidates.map((c) => ({
+          id: c.id,
+          name: c.name,
+          activeOrders: c.activeOrders,
+          hasPosition: c.lat != null && c.lng != null,
+        }))}
         vehicles={board.vehicles.map((v) => ({
           id: v.id,
           plateNo: v.plateNo,
