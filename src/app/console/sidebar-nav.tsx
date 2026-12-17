@@ -30,6 +30,7 @@ export function SidebarNav({
         { href: "/console/orders", label: "订单" },
         ...(showFleet ? [{ href: "/console/fleet", label: "车队" }] : []),
         ...(showDispatch ? [{ href: "/console/warehouse", label: "仓储" }] : []),
+        ...(showDispatch ? [{ href: "/console/pricing", label: "计价" }] : []),
       ],
     },
     ...(showDispatch
@@ -39,12 +40,21 @@ export function SidebarNav({
             items: [
               { href: "/console/dashboard", label: "看板" },
               { href: "/console/dispatch", label: "派单" },
+              { href: "/console/payouts", label: "司机账单" },
             ],
           },
         ]
       : []),
     ...(showDriverApp
-      ? [{ label: "司机端", items: [{ href: "/driver", label: "我的订单（手机版）" }] }]
+      ? [
+          {
+            label: "司机端",
+            items: [
+              { href: "/driver", label: "我的订单（手机版）" },
+              { href: "/console/payouts", label: "我的账单" },
+            ],
+          },
+        ]
       : []),
     { label: null, items: [{ href: "/db-demo", label: "数据隔离演示" }] },
   ];

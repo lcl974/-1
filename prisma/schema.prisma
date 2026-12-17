@@ -27,6 +27,8 @@ model Organization {
   warehouses       Warehouse[]
   inventoryItems   InventoryItem[]
   stockMovements   StockMovement[]
+  pricingRules     PricingRule[]
+  driverPayouts    DriverPayout[]
 }
 
 // 用户
@@ -47,6 +49,7 @@ model User {
   orderActivities  OrderActivity[]   @relation("OrderActivityActor")
   vehiclePositions VehiclePosition[] @relation("VehiclePositionDriver")
   stockMovements   StockMovement[]   @relation("StockMovementActor")
+  payouts          DriverPayout[]    @relation("DriverPayoutDriver")
 }
 
 // 登录会话：浏览器里那枚"已登录"的凭证对应的记录
@@ -98,12 +101,15 @@ model Order {
   destAddress   String
 
   // 起终点坐标（可选，建单时填；调度看板用来在坐标网格上画点）
-  originLat   Float?
-  originLng   Float?
-  destLat     Float?
-  destLng     Float?
-  amountCents Int? // 运费，单位"分"。钱不用小数存，避免 0.1 + 0.2 ≠ 0.3
-  remark      String?
+  originLat     Float?
+  originLng     Float?
+  destLat       Float?
+  destLng       Float?
+  amountCents   Int? // 运费，单位"分"。钱不用小数存，避免 0.1 + 0.2 ≠ 0.3
+  // 账务状态和订单状态分开：送达 ≠ 已收款
+  paymentStatus String    @default("unpaid") // unpaid | paid
+  paidAt        DateTime? // 收款时间（不是必填：只记状态，不接线上支付）
+  remark        String?
 
   // 派单：把订单交给哪个司机、哪辆车
   driverId   String?
@@ -126,6 +132,7 @@ model Order {
   activities     OrderActivity[]
   positions      VehiclePosition[]
   stockMovements StockMovement[]
+  payouts        DriverPayout[]
 
   @@unique([organizationId, orderNo])
   @@index([organizationId, status])
@@ -239,4 +246,50 @@ model StockMovement {
 
   @@index([organizationId, itemId, createdAt])
   @@index([organizationId, createdAt])
+}
+
+// ===== 计价规则（阶段 6）=====
+// 一条规则 = 一种算价方式：weight 按重量、distance 按距离、flat 固定价
+// 金额单位一律「分」（和订单 amountCents 一致）
+model PricingRule {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  name          String
+  type          String   @default("weight") // weight | distance | flat
+  baseFeeCents  Int      @default(0) // 起步价
+  unitRateCents Int      @default(0) // 每公斤 / 每公里单价
+  freeKg        Int? // 免费重量（只有 weight 规则用）
+  note          String?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  @@unique([organizationId, name])
+  @@index([organizationId, isActive])
+}
+
+// ===== 司机钱包 / 抽成流水（阶段 6）=====
+// 只记账、不接支付：订单标记「已收款」时，按该单运费给司机记一笔收入、给公司记一笔抽成。
+// 同一订单只记一次（orderId 唯一），避免重复点收款造成重复记账。
+model DriverPayout {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  driverId String
+  driver   User   @relation("DriverPayoutDriver", fields: [driverId], references: [id], onDelete: Cascade)
+
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  // 司机收入 = 运费 - 公司抽成；单位「分」
+  freightCents     Int
+  platformFeeCents Int
+  driverCents      Int
+
+  createdAt DateTime @default(now())
+
+  @@unique([organizationId, orderId])
+  @@index([organizationId, driverId, createdAt])
 }

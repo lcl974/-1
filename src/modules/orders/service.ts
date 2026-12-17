@@ -3,7 +3,9 @@ import type { Ctx } from "@/lib/ctx";
 import { AppError } from "@/lib/errors";
 import * as fleetService from "@/modules/fleet/service";
 import * as repo from "./repository";
+import * as pricingService from "@/modules/pricing/service";
 import {
+  distanceBetweenCoords,
   recommendDrivers,
   type DriverCandidate,
   type DriverRecommendation,
@@ -83,8 +85,29 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
   assertCanManage(ctx);
 
   const dateStr = toDateStr(new Date());
-  const amountCents =
+  let amountCents: number | undefined =
     input.amountYuan === undefined ? undefined : Math.round(input.amountYuan * 100);
+
+  // 没填运费时，按「计费规则」自动估价：按重量 / 距离 / 固定价各算一遍，取推荐价
+  // （建单表单里可以不填运费，这里给个默认值；也可以手动填，手填的优先）
+  if (amountCents === undefined) {
+    try {
+      const distanceKm = distanceBetweenCoords(
+        { lat: input.originLat ?? null, lng: input.originLng ?? null },
+        { lat: input.destLat ?? null, lng: input.destLng ?? null },
+      );
+      const quote = await pricingService.quoteOrder(ctx, {
+        cargoWeightKg: input.cargoWeightKg,
+        distanceKm: distanceKm ?? undefined,
+      });
+      const recommended = quote.recommendedCents;
+      if (typeof recommended === "number") {
+        amountCents = recommended;
+      }
+    } catch {
+      // 估价失败不影响建单：运费留空
+    }
+  }
 
   // 同时两个人下单可能算出同一个单号 → 数据库唯一约束会拦住（P2002）
   // 被拦了就重新数一遍再取号，最多试 3 次
@@ -170,6 +193,24 @@ export async function attachProofPhoto(
     orderId: order.id,
     photoUrl: input.photoUrl,
   });
+}
+
+// 标记收款 / 取消收款：只有老板和调度能改，和订单状态互相独立。
+export async function setOrderPaid(ctx: Ctx, input: { orderId: string; paid: boolean }) {
+  if (!canManageOrders(ctx.role)) {
+    throw new AppError("FORBIDDEN", "只有老板或调度可以登记收款", 403);
+  }
+  const order = await repo.findOrderDetail({ orgId: ctx.orgId, id: input.orderId });
+  if (!order) {
+    throw new AppError("ORDER_NOT_FOUND", "订单不存在", 404);
+  }
+  const result = await repo.updatePaymentStatus({
+    orgId: ctx.orgId,
+    orderId: order.id,
+    paid: input.paid,
+  });
+  if (result.count === 0) throw new AppError("ORDER_NOT_FOUND", "订单不存在", 404);
+  return { paid: input.paid };
 }
 
 export async function getDispatchBoard(

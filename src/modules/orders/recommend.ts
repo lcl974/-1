@@ -105,3 +105,13 @@ export function recommendDrivers(
     return x.driverId.localeCompare(y.driverId);
   });
 }
+
+// 两段坐标的直线距离（公里）；任一端没有坐标就返回 null。
+// 建单时用来估计货物从起点到终点的距离，给「按距离」的计费规则用。
+export function distanceBetweenCoords(
+  a: { lat: number | null; lng: number | null },
+  b: { lat: number | null; lng: number | null },
+): number | null {
+  if (a.lat == null || a.lng == null || b.lat == null || b.lng == null) return null;
+  return distanceKm({ lat: a.lat, lng: a.lng }, { lat: b.lat, lng: b.lng });
+}

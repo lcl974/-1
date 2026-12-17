@@ -228,3 +228,25 @@ export async function uploadProofPhotoAction(
   revalidatePath("/driver");
   return { ok: "照片已保存" };
 }
+
+// 登记收款 / 取消收款（账务状态，和订单状态分开）
+export type PaymentActionState = { error: string } | { ok: string } | null;
+
+export async function setOrderPaidAction(
+  _prev: PaymentActionState,
+  formData: FormData,
+): Promise<PaymentActionState> {
+  const user = await requireUser();
+  const orderId = formData.get("orderId");
+  const paid = formData.get("paid") === "true";
+  if (typeof orderId !== "string" || orderId.trim() === "") {
+    return { error: "缺少订单编号" };
+  }
+  try {
+    await service.setOrderPaid(ctxFromUser(user), { orderId, paid });
+    revalidatePath(`/console/orders/${orderId}`);
+    return { ok: paid ? "已登记收款" : "已取消收款标记" };
+  } catch (error) {
+    return { error: messageOf(error) };
+  }
+}

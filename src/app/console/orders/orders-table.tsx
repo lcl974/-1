@@ -16,6 +16,7 @@ export type OrderRow = {
   destAddress: string;
   amountCents: number | null;
   status: string;
+  paymentStatus: string;
   createdAt: Date;
 };
 
@@ -153,6 +154,11 @@ export function OrdersTable({
                   </td>
                   <td className="whitespace-nowrap px-2 py-2.5">
                     <StatusBadge status={o.status} />
+                    {o.paymentStatus === "paid" ? (
+                      <span className="ml-1 rounded bg-emerald-500/10 px-1 py-0.5 text-[10px] text-emerald-300">
+                        已收
+                      </span>
+                    ) : null}
                   </td>
                 </tr>
               );

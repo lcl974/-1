@@ -193,6 +193,7 @@ export default async function OrdersPage({
             destAddress: o.destAddress,
             amountCents: o.amountCents,
             status: o.status,
+            paymentStatus: o.paymentStatus,
             createdAt: o.createdAt,
           }))}
         />

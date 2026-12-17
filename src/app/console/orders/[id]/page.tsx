@@ -15,6 +15,7 @@ import {
   transitionLabel,
 } from "@/modules/orders/state-machine";
 import { StatusBadge } from "@/modules/orders/ui/status-badge";
+import { PaymentToggle } from "./payment-toggle";
 import { StatusActions } from "./status-actions";
 
 export const dynamic = "force-dynamic";
@@ -143,6 +144,16 @@ export default async function OrderDetailPage({
             <Info label="送达时间" value={formatDateTime(order.deliveredAt)} />
           )}
         </dl>
+
+        <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-slate-800 pt-4">
+          <span className="text-xs text-slate-500">收款</span>
+          {canManage && (
+            <PaymentToggle orderId={order.id} paid={order.paymentStatus === "paid"} />
+          )}
+          {order.paidAt && (
+            <span className="text-xs text-slate-500">收款时间 {formatDateTime(order.paidAt)}</span>
+          )}
+        </div>
 
         {order.proofPhotoUrl && (
           <div className="mt-5 border-t border-slate-800 pt-4">

@@ -309,6 +309,55 @@ export async function updateProofPhoto(params: {
   });
 }
 
+// 收款状态（账务）：和订单状态分开——送达 ≠ 已收款。
+// 只记一笔「已收 / 未收」，不接线上支付；paid 时顺手记收款时间。
+// 登记已收款时，如果这一单有司机且运费 > 0，再在同一事务里给司机记一笔收入：
+//   platformFee = 运费 × 10%（四舍五入到分），driverCents = 运费 - platformFee。
+//   同一单只记一次（DriverPayout.orderId 唯一），重复点收款不会重复记账。
+export async function updatePaymentStatus(params: {
+  orgId: string;
+  orderId: string;
+  paid: boolean;
+}) {
+  return db.$transaction(async (tx) => {
+    const updated = await tx.order.updateMany({
+      where: { id: params.orderId, organizationId: params.orgId },
+      data: {
+        paymentStatus: params.paid ? "paid" : "unpaid",
+        paidAt: params.paid ? new Date() : null,
+      },
+    });
+    if (updated.count === 0 || !params.paid) return updated;
+
+    const order = await tx.order.findFirst({
+      where: { id: params.orderId, organizationId: params.orgId },
+      select: { id: true, driverId: true, amountCents: true },
+    });
+    if (!order || !order.driverId || !order.amountCents || order.amountCents <= 0) {
+      return updated;
+    }
+
+    const platformFeeCents = Math.round(order.amountCents * 0.1);
+    const driverCents = order.amountCents - platformFeeCents;
+    // 已经有这笔记录了就别插（upsert 用唯一键兜底）
+    await tx.driverPayout.upsert({
+      where: {
+        organizationId_orderId: { organizationId: params.orgId, orderId: order.id },
+      },
+      update: {},
+      create: {
+        organizationId: params.orgId,
+        driverId: order.driverId,
+        orderId: order.id,
+        freightCents: order.amountCents,
+        platformFeeCents,
+        driverCents,
+      },
+    });
+    return updated;
+  });
+}
+
 export async function countOrdersByStatus(params: { orgId: string; driverId?: string }) {
   return db.order.groupBy({
     by: ["status"],

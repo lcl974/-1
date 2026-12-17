@@ -379,6 +379,20 @@ async function main() {
     }
   }
 
+  // 计费规则（阶段 6）：按重量 / 按距离 / 固定价各一条，建单不填运费时用来估价
+  const demoRules = [
+    { name: "按重量·小件", type: "weight", baseFeeCents: 3000, unitRateCents: 50, freeKg: 50 },
+    { name: "按距离·同城", type: "distance", baseFeeCents: 2000, unitRateCents: 300, freeKg: null },
+    { name: "固定价·急送", type: "flat", baseFeeCents: 12000, unitRateCents: 0, freeKg: null },
+  ];
+  for (const r of demoRules) {
+    await prisma.pricingRule.upsert({
+      where: { organizationId_name: { organizationId: org.id, name: r.name } },
+      update: { type: r.type, baseFeeCents: r.baseFeeCents, unitRateCents: r.unitRateCents, freeKg: r.freeKg, isActive: true },
+      create: { organizationId: org.id, ...r },
+    });
+  }
+
   console.log("示例账号已就绪（密码都是 demo1234）：");
   for (const p of people) console.log(" -", p.email, "→", p.role);
   console.log("示例车辆已就绪：" + vehicleSpecs.length + " 辆");
@@ -388,6 +402,7 @@ async function main() {
       " 单（待处理 2 单，已派单/运输中/已送达/已取消各 1 单）",
   );
   console.log("示例仓库已就绪：1 个仓库 · " + demoItems.length + " 种货物");
+  console.log("示例计费规则已就绪：" + demoRules.length + " 条");
 }
 
 main()
