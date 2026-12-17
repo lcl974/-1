@@ -33,9 +33,11 @@
 - [x] 订单动态时间线
 - [x] 角色权限：老板 / 调度可建单派单，司机只能推进自己的单
 - [x] 车队管理：添加车辆、创建司机账号
-- [x] 派单 / 改派：选司机 + 车辆，校验本公司
-- [x] 司机数据隔离：只看到派给自己的订单
+- [x] 派单页 `/console/dispatch`：待派单 / 改派两个页签，多选订单 + 选一组司机 / 车辆批量派单，整批一个事务（全成 / 全败），校验本公司订单 / 司机 / 在用车辆
+- [x] 订单详情跳转派单页并预选该单；左侧导航分「数据（订单、车队）/ 调度（派单）」
+- [x] 司机数据隔离：只看到派给自己的订单，进不了车队页和派单页
 - [ ] 仓储 / 库存（下一步，可选）
+- [ ] 后续阶段（对标 Fleetbase）：司机端 PWA、实时追踪地图、结算 / 发票、客户端、开放 API、上线 —— 见 [docs/11-对标Fleetbase路线.md](docs/11-对标Fleetbase路线.md)
 
 ---
 
@@ -53,7 +55,9 @@
 | [docs/07-数据库入门.md](docs/07-数据库入门.md) | 表/行/字段/主键/外键、迁移、Prisma 是什么 |
 | [docs/08-登录与权限.md](docs/08-登录与权限.md) | 注册/登录/退出全链路、Cookie 与会话、密码加密、多租户隔离 |
 | [docs/09-订单模块.md](docs/09-订单模块.md) | 订单模块分层（Page→Action→Service→Repository）、状态机、权限、多租户隔离实践 |
-| [docs/10-派单与车队.md](docs/10-派单与车队.md) | 车辆 / 司机管理、派单与改派链路、5 态状态机 V2、司机数据范围 |
+| [docs/10-派单与车队.md](docs/10-派单与车队.md) | 车辆 / 司机管理、派单页多选批量派单 / 改派链路（事务全成 / 全败）、5 态状态机 V2、司机数据范围 |
+| [docs/11-对标Fleetbase路线.md](docs/11-对标Fleetbase路线.md) | Fleetbase 产品地图对照、我们走到哪、下一步补齐顺序（追踪 / 仓储 / 结算 / 客户端 / 开放能力 / 上线） |
+| [HANDOFF.md](HANDOFF.md) | **交接文档**：给另一个 AI / 未来的自己——现状、怎么跑、规则、关键文件、踩过的坑、待办 |
 
 ---
 
@@ -62,14 +66,14 @@
 | 层 | 选择 |
 |---|---|
 | 语言 | TypeScript |
-| 框架 | Next.js（App Router） |
-| UI | Tailwind CSS + shadcn/ui |
-| 数据库 | PostgreSQL + PostGIS（开发初期 SQLite） |
-| ORM | Prisma |
-| 认证 | Better Auth |
+| 框架 | Next.js 16（App Router）+ React 19 + TypeScript |
+| UI | Tailwind CSS 4（手写组件，未引入 shadcn/ui） |
+| 数据库 | SQLite（开发）；计划 PostgreSQL + PostGIS（地图阶段 / 上线） |
+| ORM | Prisma 6 |
+| 认证 | 自研 Session + Cookie + scrypt 密码（`modules/iam`，未用 Better Auth） |
 | 校验 | Zod |
-| 地图 | MapLibre GL + OpenStreetMap / 高德 |
-| 部署 | Vercel + Neon |
+| 地图 | MapLibre GL + OpenStreetMap / 高德（计划，尚未做） |
+| 部署 | Vercel + Neon（计划，尚未做） |
 
 ## 目录结构（M1 之后成型）
 

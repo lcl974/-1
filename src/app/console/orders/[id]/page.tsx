@@ -2,7 +2,6 @@ import Link from "next/link";
 import { ctxFromUser } from "@/lib/ctx";
 import { AppError } from "@/lib/errors";
 import { formatDateTime, formatMoney } from "@/lib/format";
-import * as fleetService from "@/modules/fleet/service";
 import { requireUser } from "@/modules/iam/current-user";
 import {
   canManageOrders,
@@ -15,7 +14,6 @@ import {
   transitionLabel,
 } from "@/modules/orders/state-machine";
 import { StatusBadge } from "@/modules/orders/ui/status-badge";
-import { AssignForm } from "./assign-form";
 import { StatusActions } from "./status-actions";
 
 export const dynamic = "force-dynamic";
@@ -72,11 +70,9 @@ export default async function OrderDetailPage({
   }
 
   const canManage = canManageOrders(user.role);
+  // 派单 / 改派统一去「派单」页做（那里可以多选订单）；详情页只展示派单结果 + 跳转链接
   const canAssign =
     canManage && (order.status === "created" || order.status === "assigned");
-  const assignable = canAssign
-    ? await fleetService.listAssignable(ctx)
-    : { drivers: [], vehicles: [] };
 
   // 和 Service 用同一个函数决定显示哪些按钮：页面少写一套权限判断
   const steps = getStatusActionTargets(ctx, order).map((to) => ({
@@ -145,18 +141,21 @@ export default async function OrderDetailPage({
         </dl>
 
         {canAssign && (
-          <AssignForm
-            currentDriverId={order.driverId}
-            currentVehicleId={order.vehicleId}
-            drivers={assignable.drivers.map((d) => ({ id: d.id, name: d.name }))}
-            orderId={order.id}
-            reassign={order.status === "assigned"}
-            vehicles={assignable.vehicles.map((v) => ({
-              id: v.id,
-              plateNo: v.plateNo,
-              vehicleType: v.vehicleType,
-            }))}
-          />
+          <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-slate-800 pt-4">
+            <Link
+              className="rounded-lg border border-indigo-400/30 bg-indigo-500/10 px-3 py-1.5 text-xs text-indigo-200 transition hover:border-indigo-400/60 hover:text-indigo-100"
+              href={
+                order.status === "assigned"
+                  ? `/console/dispatch?tab=reassign&order=${order.id}`
+                  : `/console/dispatch?order=${order.id}`
+              }
+            >
+              {order.status === "assigned" ? "去派单页改派 →" : "去派单页派单 →"}
+            </Link>
+            <span className="text-xs text-slate-500">
+              在「派单」页可以一次勾选多单，派给同一组司机和车辆
+            </span>
+          </div>
         )}
       </section>
 

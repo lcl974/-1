@@ -1,7 +1,7 @@
 // 种子数据：给空数据库塞几条能看的示例数据
 // 运行：npx prisma db seed
-// 说明：示例车辆、示例订单（YC-...-0001 ~ 0005）每次运行都会恢复成下面的演示状态；
-//       你自己新建的订单（0006 起）和注册的账号不会被删除。
+// 说明：示例车辆、示例订单（YC-...-0001 ~ 0006）每次运行都会恢复成下面的演示状态；
+//       你自己新建的订单（0007 起）和注册的账号不会被删除。
 import { PrismaClient } from "@prisma/client";
 import { randomBytes, scryptSync } from "node:crypto";
 
@@ -65,9 +65,9 @@ async function main() {
   const MIN = 60 * 1000;
   const HOUR = 60 * MIN;
 
-  // 5 条示例订单刚好覆盖 5 种状态：
+  // 6 条示例订单覆盖 5 种状态，其中待处理有 2 单，方便在「派单」页多选演示：
   // 0001 待处理（未派单）· 0002 已派单（李司机）· 0003 运输中（李司机）
-  // 0004 已送达（李司机）· 0005 已取消（未派单，所以司机看不到）
+  // 0004 已送达（李司机）· 0005 已取消（未派单，所以司机看不到）· 0006 待处理（第二单）
   const demoOrders = [
     {
       orderNo: "YC-20261217-0001",
@@ -235,6 +235,28 @@ async function main() {
         },
       ],
     },
+    {
+      orderNo: "YC-20261217-0006",
+      status: "created",
+      customerName: "老街粮油店",
+      customerPhone: "13400006666",
+      cargoName: "大米 10 袋",
+      cargoWeightKg: 250,
+      originAddress: "安吉县递铺街道粮油批发部",
+      destAddress: "安吉县孝丰镇老街粮油店",
+      amountCents: 22000,
+      remark: "下午 3 点前送到，可以拼车",
+      driverId: null,
+      vehicleId: null,
+      timeline: [
+        {
+          type: "created",
+          toStatus: "created",
+          actorId: owner.id,
+          at: new Date(now - 20 * MIN),
+        },
+      ],
+    },
   ];
 
   for (const { timeline, ...orderData } of demoOrders) {
@@ -250,7 +272,7 @@ async function main() {
       where: {
         organizationId_orderNo: { organizationId: org.id, orderNo: orderData.orderNo },
       },
-      update: data, // 每次重新 seed 都把 5 条示例订单恢复成演示状态
+      update: data, // 每次重新 seed 都把 6 条示例订单恢复成演示状态
       create: {
         ...data,
         orderNo: orderData.orderNo,
@@ -281,7 +303,11 @@ async function main() {
   console.log("示例账号已就绪（密码都是 demo1234）：");
   for (const p of people) console.log(" -", p.email, "→", p.role);
   console.log("示例车辆已就绪：" + vehicleSpecs.length + " 辆");
-  console.log("示例订单已就绪：" + demoOrders.length + " 单（待处理/已派单/运输中/已送达/已取消各 1 单）");
+  console.log(
+    "示例订单已就绪：" +
+      demoOrders.length +
+      " 单（待处理 2 单，已派单/运输中/已送达/已取消各 1 单）",
+  );
 }
 
 main()

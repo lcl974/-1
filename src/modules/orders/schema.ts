@@ -75,9 +75,21 @@ export const changeStatusSchema = z.object({
   note: optionalText(200, "备注最多 200 字"),
 });
 
-// 派单：必须指定一名本公司的司机和一辆在用的车
-export const assignOrderSchema = z.object({
-  orderId: requiredText("缺少订单编号", 1, "缺少订单编号", 100, "订单编号太长了"),
+// 派单 / 改派（派单页）：可以一次勾选多单，但必须指定一名本公司的司机和一辆在用的车
+// 表单里每个勾选框都叫 orderIds，提交上来是数组；去重和"必须真的是本公司的单"由 Service 再查
+export const dispatchOrdersSchema = z.object({
+  orderIds: z.preprocess(
+    (v) => {
+      const raw = Array.isArray(v) ? v : typeof v === "string" ? v.split(",") : [];
+      return raw
+        .map((s) => (typeof s === "string" ? s.trim() : ""))
+        .filter((s) => s !== "");
+    },
+    z
+      .array(z.string().max(100, "订单编号太长了"))
+      .min(1, "请先勾选要派单的订单")
+      .max(50, "一次最多派 50 单"),
+  ),
   driverId: requiredText("请选择司机", 1, "请选择司机", 100, "司机参数不对"),
   vehicleId: requiredText("请选择车辆", 1, "请选择车辆", 100, "车辆参数不对"),
 });
@@ -99,5 +111,5 @@ export const listOrdersQuerySchema = z.object({
 
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type ChangeStatusInput = z.infer<typeof changeStatusSchema>;
-export type AssignOrderInput = z.infer<typeof assignOrderSchema>;
+export type DispatchOrdersInput = z.infer<typeof dispatchOrdersSchema>;
 export type ListOrdersQuery = z.infer<typeof listOrdersQuerySchema>;

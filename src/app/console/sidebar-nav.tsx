@@ -3,39 +3,65 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+type NavItem = { href: string; label: string; exact?: boolean };
+
 // 侧边栏导航：加 usePathname 才知道"现在在哪个页面"，好把当前项高亮。
 // usePathname 只能在客户端组件里用，所以单独拆出来。
-// showFleet：司机看不到"车队"入口（直接敲网址也会被页面送回控制台）。
-export function SidebarNav({ showFleet }: { showFleet: boolean }) {
+// 按"数据 / 调度"分组：
+// - 数据：订单、车队（记录"有什么"）
+// - 调度：派单（把订单和运力配到一起的动作）
+// 司机看不到「车队」和「派单」（直接敲网址也会被页面送回控制台）。
+export function SidebarNav({
+  showFleet,
+  showDispatch,
+}: {
+  showFleet: boolean;
+  showDispatch: boolean;
+}) {
   const pathname = usePathname();
 
-  const items = [
-    { href: "/console", label: "概览", exact: true },
-    { href: "/console/orders", label: "订单", exact: false },
-    ...(showFleet ? [{ href: "/console/fleet", label: "车队", exact: false }] : []),
-    { href: "/db-demo", label: "数据隔离演示", exact: false },
+  const groups: { label: string | null; items: NavItem[] }[] = [
+    { label: null, items: [{ href: "/console", label: "概览", exact: true }] },
+    {
+      label: "数据",
+      items: [
+        { href: "/console/orders", label: "订单" },
+        ...(showFleet ? [{ href: "/console/fleet", label: "车队" }] : []),
+      ],
+    },
+    ...(showDispatch
+      ? [{ label: "调度", items: [{ href: "/console/dispatch", label: "派单" }] }]
+      : []),
+    { label: null, items: [{ href: "/db-demo", label: "数据隔离演示" }] },
   ];
 
   return (
-    <nav className="space-y-1 text-sm">
-      {items.map((item) => {
-        const active = item.exact
-          ? pathname === item.href
-          : pathname === item.href || pathname.startsWith(item.href + "/");
-        return (
-          <Link
-            key={item.href}
-            className={
-              active
-                ? "block rounded-lg bg-slate-800/70 px-3 py-2 text-slate-100"
-                : "block rounded-lg px-3 py-2 text-slate-400 hover:bg-slate-800/50 hover:text-slate-200"
-            }
-            href={item.href}
-          >
-            {item.label}
-          </Link>
-        );
-      })}
+    <nav className="space-y-4 text-sm">
+      {groups.map((group, index) => (
+        <div className="space-y-1" key={group.label ?? `group-${index}`}>
+          {group.label && (
+            <p className="px-3 pb-1 text-[11px] tracking-wide text-slate-600">{group.label}</p>
+          )}
+          {group.items.map((item) => {
+            const active = item.exact
+              ? pathname === item.href
+              : pathname === item.href || pathname.startsWith(item.href + "/");
+            return (
+              <Link
+                key={item.href}
+                className={
+                  active
+                    ? "block rounded-lg bg-slate-800/70 px-3 py-2 text-slate-100"
+                    : "block rounded-lg px-3 py-2 text-slate-400 hover:bg-slate-800/50 hover:text-slate-200"
+                }
+                href={item.href}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+        </div>
+      ))}
       <span className="block rounded-lg px-3 py-2 text-slate-600">仓储（下一步）</span>
     </nav>
   );

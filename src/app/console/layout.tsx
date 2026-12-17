@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { logoutAction } from "@/modules/iam/actions";
 import { getCurrentUser } from "@/modules/iam/current-user";
 import { canManageFleet } from "@/modules/fleet/service";
+import { canManageOrders } from "@/modules/orders/service";
 import { SidebarNav } from "./sidebar-nav";
 
 const roleLabel: Record<string, string> = {
@@ -32,7 +33,10 @@ export default async function ConsoleLayout({
           </span>
         </Link>
 
-        <SidebarNav showFleet={canManageFleet(user.role)} />
+        <SidebarNav
+          showFleet={canManageFleet(user.role)}
+          showDispatch={canManageOrders(user.role)}
+        />
 
         <div className="mt-auto space-y-3 border-t border-slate-800 pt-4">
           <div className="px-1">

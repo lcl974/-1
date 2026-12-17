@@ -6,9 +6,9 @@ import { ctxFromUser } from "@/lib/ctx";
 import { AppError } from "@/lib/errors";
 import { requireUser } from "@/modules/iam/current-user";
 import {
-  assignOrderSchema,
   changeStatusSchema,
   createOrderSchema,
+  dispatchOrdersSchema,
 } from "./schema";
 import * as service from "./service";
 
@@ -90,30 +90,40 @@ export async function changeStatusAction(
   return null; // 成功：清掉之前的错误提示
 }
 
-export async function assignOrderAction(
-  _prev: OrderActionState,
+// 派单页用的返回状态：失败给 { error }，成功给 { ok: "已派单 2 单给 …" }
+export type DispatchActionState = { error: string } | { ok: string } | null;
+
+// 批量派单 / 改派：勾选的每张单都是一个 name="orderIds" 的复选框 → formData.getAll 拿到数组
+export async function dispatchOrdersAction(
+  _prev: DispatchActionState,
   formData: FormData,
-): Promise<OrderActionState> {
+): Promise<DispatchActionState> {
   const user = await requireUser();
 
-  const parsed = assignOrderSchema.safeParse({
-    orderId: formData.get("orderId"),
+  const parsed = dispatchOrdersSchema.safeParse({
+    orderIds: formData.getAll("orderIds"),
     driverId: formData.get("driverId"),
     vehicleId: formData.get("vehicleId"),
   });
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "请选择司机和车辆" };
+    return { error: parsed.error.issues[0]?.message ?? "请检查勾选的订单和司机车辆" };
   }
 
+  let result: Awaited<ReturnType<typeof service.dispatchOrders>>;
   try {
-    await service.assignOrder(ctxFromUser(user), parsed.data);
+    result = await service.dispatchOrders(ctxFromUser(user), parsed.data);
   } catch (error) {
     return { error: messageOf(error) };
   }
 
-  revalidatePath(`/console/orders/${parsed.data.orderId}`);
+  // 派单页、订单列表、概览、以及每一张被派出的订单详情，都让它们下次打开时重新查数据
+  revalidatePath("/console/dispatch");
   revalidatePath("/console/orders");
   revalidatePath("/console");
+  for (const id of new Set(parsed.data.orderIds)) {
+    revalidatePath(`/console/orders/${id}`);
+  }
 
-  return null;
+  const verb = result.reassign ? "已改派" : "已派单";
+  return { ok: `${verb} ${result.count} 单给 ${result.driverName} · ${result.plateNo}` };
 }

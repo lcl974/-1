@@ -30,7 +30,7 @@ export async function listFleet(ctx: Ctx) {
   return { vehicles, drivers };
 }
 
-// 派单表单的下拉选项（只有本公司的、还在用的车）
+// 派单页的下拉选项（只有本公司的、还在用的车）
 export async function listAssignable(ctx: Ctx) {
   const [drivers, vehicles] = await Promise.all([
     repo.listDrivers(ctx.orgId),

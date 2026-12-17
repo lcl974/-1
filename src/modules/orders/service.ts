@@ -3,7 +3,7 @@ import type { Ctx } from "@/lib/ctx";
 import { AppError } from "@/lib/errors";
 import * as fleetService from "@/modules/fleet/service";
 import * as repo from "./repository";
-import type { AssignOrderInput, CreateOrderInput, ListOrdersQuery } from "./schema";
+import type { CreateOrderInput, DispatchOrdersInput, ListOrdersQuery } from "./schema";
 import {
   canTransition,
   isOrderStatus,
@@ -22,7 +22,7 @@ export function canManageOrders(role: string): boolean {
 }
 
 // 司机能自己点的状态按钮：只有"开始运输"和"确认送达"。
-// 派单由调度在专门的派单表单里做；取消订单司机不能点。
+// 派单由老板 / 调度在单独的「派单」页做；取消订单司机不能点。
 const DRIVER_TARGETS: OrderStatus[] = ["in_transit", "delivered"];
 
 function assertCanManage(ctx: Ctx) {
@@ -52,7 +52,7 @@ function toDateStr(d: Date): string {
 }
 
 // 页面和 Service 共用：某个身份现在能点哪些状态按钮。
-// "派单"不在通用按钮里出现，它走专门的派单表单（要选司机和车辆）。
+// "派单"不在通用按钮里出现，它走「派单」页的批量派单（要选司机和车辆）。
 export function getStatusActionTargets(
   ctx: Ctx,
   order: { status: string; driverId: string | null },
@@ -124,23 +124,68 @@ export async function getOrderDetail(ctx: Ctx, id: string) {
   return order;
 }
 
-// 派单 / 重新派单：只有老板、调度能做；订单必须在"待处理"或"已派单"
-export async function assignOrder(ctx: Ctx, input: AssignOrderInput) {
+// 派单页要展示的全部数据：待派单（待处理）订单、可改派（已派单）订单、本公司在用车辆和司机
+export async function getDispatchBoard(ctx: Ctx) {
   assertCanManage(ctx);
 
-  const order = await repo.findOrderDetail({ orgId: ctx.orgId, id: input.orderId });
-  if (!order) {
-    throw new AppError("ORDER_NOT_FOUND", "订单不存在，或者不属于你的公司", 404);
+  const [pending, assigned, assignable, groups] = await Promise.all([
+    repo.listOrdersForDispatch({ orgId: ctx.orgId, status: "created" }),
+    repo.listOrdersForDispatch({ orgId: ctx.orgId, status: "assigned" }),
+    fleetService.listAssignable(ctx),
+    repo.countOrdersByStatus({ orgId: ctx.orgId }),
+  ]);
+
+  const countOf = (status: OrderStatus) =>
+    groups.find((g) => g.status === status)?._count._all ?? 0;
+
+  return {
+    pending,
+    assigned,
+    drivers: assignable.drivers,
+    vehicles: assignable.vehicles,
+    // 页签上的数字用准确统计（列表最多取 100 条）
+    counts: { pending: countOf("created"), reassign: countOf("assigned") },
+  };
+}
+
+// 批量派单 / 改派：
+// - 一批只能全是「待处理」（首次派单）或全是「已派单」（改派），不能混
+// - 多选订单都派给同一组司机 + 车辆
+// - 要么整批成功，要么整批不动
+export async function dispatchOrders(ctx: Ctx, input: DispatchOrdersInput) {
+  assertCanManage(ctx);
+
+  // 同一个订单被传了两次也只算一次
+  const orderIds = [...new Set(input.orderIds)];
+  if (orderIds.length === 0) {
+    throw new AppError("NO_ORDERS_SELECTED", "请先勾选要派单的订单", 400);
   }
 
-  if (order.status !== "created" && order.status !== "assigned") {
-    const label = isOrderStatus(order.status) ? STATUS_LABEL[order.status] : order.status;
+  // 勾选框是浏览器里的东西，可以伪造：Service 自己查一遍这些单在不在本公司
+  const orders = await repo.findOrdersForDispatch({ orgId: ctx.orgId, ids: orderIds });
+  if (orders.length !== orderIds.length) {
+    throw new AppError(
+      "ORDER_NOT_FOUND",
+      "选中的订单里有不存在的、或者不属于你的公司，请刷新页面重选",
+      404,
+    );
+  }
+
+  // 选中的单只能是待处理（首次派单）或已派单（改派），而且一批里不能混两种
+  const blocked = orders.find((o) => o.status !== "created" && o.status !== "assigned");
+  if (blocked) {
+    const label = isOrderStatus(blocked.status) ? STATUS_LABEL[blocked.status] : blocked.status;
     throw new AppError(
       "ASSIGN_NOT_ALLOWED",
-      `「${label}」的订单不能再派单（只有待处理、已派单的订单可以派）`,
+      `选中的订单里有「${label}」状态的，只有待处理、已派单的订单可以派`,
       409,
     );
   }
+  const statuses = new Set(orders.map((o) => o.status));
+  if (statuses.size > 1) {
+    throw new AppError("MIXED_STATUS", "一次不能混选「待处理」和「已派单」的订单，请分开派", 400);
+  }
+  const fromStatus = orders[0]!.status as "created" | "assigned";
 
   // 关键：司机和车辆必须是本公司的（由车队模块校验），不能改个 id 派给别家公司的人
   const [driver, vehicle] = await Promise.all([
@@ -148,21 +193,33 @@ export async function assignOrder(ctx: Ctx, input: AssignOrderInput) {
     fleetService.getAssignableVehicle(ctx, input.vehicleId),
   ]);
 
-  const updated = await repo.assignOrder({
-    orgId: ctx.orgId,
-    orderId: order.id,
-    fromStatus: order.status,
-    driverId: driver.id,
-    vehicleId: vehicle.id,
-    actorId: ctx.userId,
-    summary: `${driver.name} · ${vehicle.plateNo}`,
-  });
+  try {
+    const result = await repo.dispatchOrdersBatch({
+      orgId: ctx.orgId,
+      orderIds,
+      fromStatus,
+      driverId: driver.id,
+      vehicleId: vehicle.id,
+      actorId: ctx.userId,
+      summary: `${driver.name} · ${vehicle.plateNo}`,
+    });
 
-  if (!updated) {
-    throw new AppError("STATUS_CONFLICT", "订单状态刚刚被别人改过，请刷新后再试", 409);
+    return {
+      count: result.count,
+      driverName: driver.name,
+      plateNo: vehicle.plateNo,
+      reassign: fromStatus === "assigned",
+    };
+  } catch (error) {
+    if (error instanceof repo.DispatchConflictError) {
+      throw new AppError(
+        "STATUS_CONFLICT",
+        "有订单的状态刚刚被别人改过，请刷新页面重试（这一批都没有改动）",
+        409,
+      );
+    }
+    throw error;
   }
-
-  return updated;
 }
 
 export async function changeOrderStatus(
@@ -173,9 +230,9 @@ export async function changeOrderStatus(
     throw new AppError("INVALID_STATUS", "未知的订单状态", 400);
   }
 
-  // "已派单"必须走带司机和车辆的派单表单，不能靠改状态绕过
+  // "已派单"必须走带司机和车辆的「派单」页，不能靠改状态绕过
   if (input.to === "assigned") {
-    throw new AppError("ASSIGN_REQUIRED", "派单请用「派单」表单，先选好司机和车辆", 400);
+    throw new AppError("ASSIGN_REQUIRED", "派单请去「派单」页，先选好司机和车辆", 400);
   }
 
   const order = await repo.findOrderDetail({

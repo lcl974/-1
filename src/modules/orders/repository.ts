@@ -158,21 +158,52 @@ export async function applyStatusChange(params: {
   });
 }
 
-// 派单 / 重新派单：改订单上的司机和车辆，状态变成"已派单"，同时记一条动态
-export async function assignOrder(params: {
+// 派单页的候选订单：只查本公司、指定状态，按创建时间从早到晚（先来的先派）
+export const DISPATCH_PAGE_LIMIT = 100;
+
+export async function listOrdersForDispatch(params: {
   orgId: string;
-  orderId: string;
-  fromStatus: string;
+  status: "created" | "assigned";
+}) {
+  return db.order.findMany({
+    where: { organizationId: params.orgId, status: params.status },
+    orderBy: { createdAt: "asc" },
+    take: DISPATCH_PAGE_LIMIT,
+    include: {
+      driver: { select: { name: true } },
+      vehicle: { select: { plateNo: true, vehicleType: true } },
+    },
+  });
+}
+
+// 只取 id 和状态：Service 用来确认"选中的每一单都在本公司、且都能派"
+export async function findOrdersForDispatch(params: { orgId: string; ids: string[] }) {
+  return db.order.findMany({
+    where: { organizationId: params.orgId, id: { in: params.ids } },
+    select: { id: true, status: true },
+  });
+}
+
+// 在事务里抛出它 → Prisma 会把整个事务回滚（这一批一单都不改），Service 再翻译成中文提示
+export class DispatchConflictError extends Error {}
+
+// 批量派单 / 改派：一批订单在同一事务里一起改状态、写司机和车辆、各记一条动态。
+// 只要有一单在提交前刚被别人改过状态（updateMany 改到的条数对不上），整批回滚。
+export async function dispatchOrdersBatch(params: {
+  orgId: string;
+  orderIds: string[];
+  fromStatus: "created" | "assigned";
   driverId: string;
   vehicleId: string;
   actorId: string;
-  summary: string; // 例如 "李司机 · 浙E8K521"，记进动态里
+  summary: string; // 例如 "李司机 · 浙E8K521"，记进每单的动态里
 }) {
   return db.$transaction(async (tx) => {
     const updated = await tx.order.updateMany({
       where: {
-        id: params.orderId,
+        id: { in: params.orderIds },
         organizationId: params.orgId,
+        // 带上旧状态做乐观并发保护：期间但凡有一单被改过，改到的条数就会少
         status: params.fromStatus,
       },
       data: {
@@ -183,23 +214,24 @@ export async function assignOrder(params: {
       },
     });
 
-    if (updated.count === 0) return null;
+    if (updated.count !== params.orderIds.length) {
+      throw new DispatchConflictError();
+    }
 
-    await tx.orderActivity.create({
-      data: {
+    // 一单一条动态：保留每张订单自己的时间线；备注存当时的"司机名 · 车牌"快照
+    await tx.orderActivity.createMany({
+      data: params.orderIds.map((orderId) => ({
         organizationId: params.orgId,
-        orderId: params.orderId,
+        orderId,
         type: "assigned",
         fromStatus: params.fromStatus,
         toStatus: "assigned",
         note: params.summary,
         actorId: params.actorId,
-      },
+      })),
     });
 
-    return tx.order.findFirst({
-      where: { id: params.orderId, organizationId: params.orgId },
-    });
+    return { count: updated.count };
   });
 }
 
