@@ -2,15 +2,17 @@
 // - 页面只调用 nextStatuses() 决定显示哪几个按钮
 // - Service 用 canTransition() 做最终校验（按钮能伪造，校验不能省）
 //
-// V2（派单 / 车队）：新增「已派单」
-// 待处理 → 已派单 → 运输中 → 已送达
-// 待处理 / 已派单 / 运输中 都可以取消
-// 以后加"前往中 / 已揽收"等，只改这个文件。
+// V3（司机端）：新增「已装车」「到达卸货点」两个节点
+// 待处理 → 已派单 → 运输中 → 已装车 → 到达卸货点 → 已送达
+// 待处理 / 已派单 / 运输中 / 已装车 / 到达卸货点 都可以取消
+// 以后再加新节点，只改这个文件。
 
 export const ORDER_STATUSES = [
   "created",
   "assigned",
   "in_transit",
+  "loaded",
+  "arriving",
   "delivered",
   "cancelled",
 ] as const;
@@ -20,6 +22,8 @@ export const STATUS_LABEL: Record<OrderStatus, string> = {
   created: "待处理",
   assigned: "已派单",
   in_transit: "运输中",
+  loaded: "已装车",
+  arriving: "到达卸货点",
   delivered: "已送达",
   cancelled: "已取消",
 };
@@ -30,15 +34,21 @@ const TRANSITION_LABEL: Record<string, string> = {
   "created->cancelled": "取消订单",
   "assigned->in_transit": "开始运输",
   "assigned->cancelled": "取消订单",
-  "in_transit->delivered": "确认送达",
+  "in_transit->loaded": "已装车",
   "in_transit->cancelled": "取消订单",
+  "loaded->arriving": "到达卸货点",
+  "loaded->cancelled": "取消订单",
+  "arriving->delivered": "确认送达",
+  "arriving->cancelled": "取消订单",
 };
 
 // 每一种状态允许去哪。空数组 = 结束了，不能再动。
 const TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   created: ["assigned", "cancelled"],
   assigned: ["in_transit", "cancelled"],
-  in_transit: ["delivered", "cancelled"],
+  in_transit: ["loaded", "cancelled"],
+  loaded: ["arriving", "cancelled"],
+  arriving: ["delivered", "cancelled"],
   delivered: [],
   cancelled: [],
 };

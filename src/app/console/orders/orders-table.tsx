@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, useTransition, type FormEvent } from "react";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { cancelOrdersAction, type CancelActionState } from "@/modules/orders/actions";
+import { CANCELLABLE_STATUSES } from "@/modules/orders/state-machine";
 import { StatusBadge } from "@/modules/orders/ui/status-badge";
 
 export type OrderRow = {
@@ -18,9 +19,9 @@ export type OrderRow = {
   createdAt: Date;
 };
 
-// 能取消的状态（"已送达""已取消"不能再取消）——和 Service 的规则保持一致：
-// 这里只是让勾选框能显示可选 / 不可选，真正的拦截在 Service。
-const CANCELLABLE: string[] = ["created", "assigned", "in_transit"];
+// 能取消的状态直接从状态机来（"已送达""已取消"不能再取消）：
+// 这里只是让勾选框显示可选 / 不可选，真正的拦截在 Service。
+const CANCELLABLE: string[] = [...CANCELLABLE_STATUSES];
 
 export function OrdersTable({
   items,

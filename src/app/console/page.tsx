@@ -29,13 +29,14 @@ export default async function ConsolePage() {
     getOrderStats(ctx),
   ]);
 
-  const inProgress = stats.counts.assigned + stats.counts.in_transit;
+  const inProgress =
+    stats.counts.assigned + stats.counts.in_transit + stats.counts.loaded + stats.counts.arriving;
   const cards = isDriver
     ? [
         { label: "公司", value: user.organization.name },
         { label: "我的身份", value: roleLabel[user.role] ?? user.role },
         { label: "派给我的订单", value: `${stats.total} 单` },
-        { label: "进行中（已派单 + 运输中）", value: `${inProgress} 单` },
+        { label: "进行中（已派单到卸货点）", value: `${inProgress} 单` },
       ]
     : [
         { label: "公司", value: user.organization.name },

@@ -279,6 +279,18 @@ export async function dispatchOrdersBatch(params: {
   });
 }
 
+// ===== 签收照片 =====
+export async function updateProofPhoto(params: {
+  orgId: string;
+  orderId: string;
+  photoUrl: string;
+}) {
+  return db.order.updateMany({
+    where: { id: params.orderId, organizationId: params.orgId },
+    data: { proofPhotoUrl: params.photoUrl },
+  });
+}
+
 export async function countOrdersByStatus(params: { orgId: string; driverId?: string }) {
   return db.order.groupBy({
     by: ["status"],

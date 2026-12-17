@@ -64,3 +64,34 @@ export async function createDriverAction(
     return { error: messageOf(error) };
   }
 }
+
+// 司机端上报位置：浏览器 Geolocation 拿到坐标后调这个
+export async function reportPositionAction(
+  _prev: FleetActionState,
+  formData: FormData,
+): Promise<FleetActionState> {
+  const user = await requireUser();
+
+  const lat = Number(formData.get("latitude"));
+  const lng = Number(formData.get("longitude"));
+  const accRaw = formData.get("accuracy");
+  const accuracy = accRaw == null || accRaw === "" ? undefined : Number(accRaw);
+  const orderId = formData.get("orderId");
+  const orderIdStr = typeof orderId === "string" && orderId.trim() !== "" ? orderId.trim() : null;
+
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    return { error: "位置坐标不合法" };
+  }
+
+  try {
+    await service.reportPosition(ctxFromUser(user), {
+      latitude: lat,
+      longitude: lng,
+      accuracy: Number.isFinite(accuracy) ? accuracy : undefined,
+      orderId: orderIdStr,
+    });
+    return { ok: "位置已记录" };
+  } catch (error) {
+    return { error: messageOf(error) };
+  }
+}

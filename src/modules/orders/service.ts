@@ -27,9 +27,9 @@ export function canManageOrders(role: string): boolean {
   return role === "owner" || role === "dispatcher";
 }
 
-// 司机能自己点的状态按钮：只有"开始运输"和"确认送达"。
+// 司机能自己点的状态按钮：开始运输 → 已装车 → 到达卸货点 → 确认送达。
 // 派单由老板 / 调度在单独的「派单」页做；取消订单司机不能点。
-const DRIVER_TARGETS: OrderStatus[] = ["in_transit", "delivered"];
+const DRIVER_TARGETS: OrderStatus[] = ["in_transit", "loaded", "arriving", "delivered"];
 
 function assertCanManage(ctx: Ctx) {
   if (!canManageOrders(ctx.role)) {
@@ -134,6 +134,35 @@ export async function getOrderDetail(ctx: Ctx, id: string) {
 
 // 派单页要展示的全部数据：待派单（待处理）订单、可改派（已派单）订单、本公司在用车辆和司机
 // 列表分页 + 支持按关键词搜（页签数字仍是准确的全局统计）
+// 给订单附上签收照片：司机送达时拍一张存证。
+// 只有派给这个司机的单、或者老板/调度能传；照片 URL 由 Action 存好文件后传进来。
+export async function attachProofPhoto(
+  ctx: Ctx,
+  input: { orderId: string; photoUrl: string },
+) {
+  const order = await repo.findOrderDetail({
+    orgId: ctx.orgId,
+    id: input.orderId,
+    driverId: scopedDriverId(ctx),
+  });
+  if (!order) {
+    throw new AppError("ORDER_NOT_FOUND", notFoundMessage(ctx), 404);
+  }
+
+  // 老板/调度可以传；司机只能传派给自己的单
+  const canManage = canManageOrders(ctx.role);
+  const isOwnerDriver = ctx.role === "driver" && order.driverId === ctx.userId;
+  if (!canManage && !isOwnerDriver) {
+    throw new AppError("FORBIDDEN", "只能给派给自己的订单上传照片", 403);
+  }
+
+  return repo.updateProofPhoto({
+    orgId: ctx.orgId,
+    orderId: order.id,
+    photoUrl: input.photoUrl,
+  });
+}
+
 export async function getDispatchBoard(
   ctx: Ctx,
   params: { q?: string; page?: number } = {},

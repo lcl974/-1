@@ -36,3 +36,6 @@ coverage/
 .vercel
 *.tsbuildinfo
 next-env.d.ts
+
+# 用户上传的文件（签收照片等，不进 git）
+public/uploads/

@@ -15,9 +15,11 @@ export default async function DriverPage() {
 
   const ctx = ctxFromUser(user);
   // 司机单量不大：按状态各取第 1 页（每页 20），够司机用
-  const [assigned, inTransit, delivered] = await Promise.all([
+  const [assigned, inTransit, loaded, arriving, delivered] = await Promise.all([
     listOrders(ctx, { status: "assigned", page: 1 }),
     listOrders(ctx, { status: "in_transit", page: 1 }),
+    listOrders(ctx, { status: "loaded", page: 1 }),
+    listOrders(ctx, { status: "arriving", page: 1 }),
     listOrders(ctx, { status: "delivered", page: 1 }),
   ]);
 
@@ -33,6 +35,7 @@ export default async function DriverPage() {
     status: o.status,
     driverName: user.name,
     plateNo: o.vehicle?.plateNo ?? null,
+    proofPhotoUrl: o.proofPhotoUrl ?? null,
     steps: getStatusActionTargets(ctx, { status: o.status, driverId: user.id }).map((to) => ({
       to,
       label: transitionLabel(o.status, to),
@@ -50,6 +53,8 @@ export default async function DriverPage() {
         groups={[
           { key: "assigned", title: "待出发", orders: assigned.items.map(toCard) },
           { key: "in_transit", title: "运输中", orders: inTransit.items.map(toCard) },
+          { key: "loaded", title: "已装车", orders: loaded.items.map(toCard) },
+          { key: "arriving", title: "到达卸货点", orders: arriving.items.map(toCard) },
           { key: "delivered", title: "已送达", orders: delivered.items.map(toCard) },
         ]}
       />

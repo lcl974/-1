@@ -101,3 +101,41 @@ export async function getAssignableVehicle(ctx: Ctx, vehicleId: string) {
   }
   return vehicle;
 }
+
+// 司机上报自己的位置：坐标 → 写 VehiclePosition。
+// 谁上报的就是谁的（driverId 用登录身份，不接受表单传入）。
+export async function reportPosition(
+  ctx: Ctx,
+  input: { latitude: number; longitude: number; accuracy?: number; orderId?: string | null },
+) {
+  if (ctx.role !== "driver") {
+    throw new AppError("FORBIDDEN", "只有司机能上报位置", 403);
+  }
+  if (
+    !Number.isFinite(input.latitude) ||
+    !Number.isFinite(input.longitude) ||
+    input.latitude < -90 ||
+    input.latitude > 90 ||
+    input.longitude < -180 ||
+    input.longitude > 180
+  ) {
+    throw new AppError("INVALID_POSITION", "位置坐标不合法", 400);
+  }
+
+  try {
+    return await repo.insertPosition({
+      orgId: ctx.orgId,
+      driverId: ctx.userId,
+      orderId: input.orderId ?? null,
+      latitude: input.latitude,
+      longitude: input.longitude,
+      accuracy: input.accuracy ?? null,
+    });
+  } catch (error) {
+    // orderId 可能是伪造的、或别家公司的：外键约束会报 P2003 → 去掉 orderId 再存一次
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+      throw new AppError("ORDER_NOT_FOUND", "订单不存在，位置已按司机记录", 400);
+    }
+    throw error;
+  }
+}

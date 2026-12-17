@@ -130,6 +130,8 @@ export const listOrdersQuerySchema = z.object({
       "created",
       "assigned",
       "in_transit",
+      "loaded",
+      "arriving",
       "delivered",
       "cancelled",
     ])

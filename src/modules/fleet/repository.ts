@@ -75,3 +75,34 @@ export async function insertDriver(data: {
     select: { id: true, name: true, email: true, createdAt: true },
   });
 }
+
+// ===== 位置上报 =====
+export async function insertPosition(data: {
+  orgId: string;
+  driverId: string;
+  orderId?: string | null;
+  latitude: number;
+  longitude: number;
+  accuracy?: number | null;
+}) {
+  return db.vehiclePosition.create({
+    data: {
+      organizationId: data.orgId,
+      driverId: data.driverId,
+      orderId: data.orderId ?? null,
+      latitude: data.latitude,
+      longitude: data.longitude,
+      accuracy: data.accuracy ?? null,
+    },
+  });
+}
+
+// 每个司机最近一条位置（调度看板用）
+export async function latestPositions(orgId: string) {
+  return db.vehiclePosition.findMany({
+    where: { organizationId: orgId },
+    orderBy: { createdAt: "desc" },
+    take: 100,
+    include: { driver: { select: { name: true } } },
+  });
+}

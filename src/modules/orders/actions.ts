@@ -1,5 +1,8 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ctxFromUser } from "@/lib/ctx";
@@ -160,4 +163,64 @@ export async function dispatchOrdersAction(
 
   const verb = result.reassign ? "已改派" : "已派单";
   return { ok: `${verb} ${result.count} 单给 ${result.driverName} · ${result.plateNo}` };
+}
+
+// ===== 签收照片 =====
+// 只接受真图片：按 MIME 类型白名单 + 大小上限 5MB；文件名随机（不让用户控制路径）
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+const PHOTO_EXT: Record<string, string> = {
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/webp": ".webp",
+};
+
+export type PhotoActionState = { error: string } | { ok: string } | null;
+
+export async function uploadProofPhotoAction(
+  _prev: PhotoActionState,
+  formData: FormData,
+): Promise<PhotoActionState> {
+  const user = await requireUser();
+
+  const orderId = formData.get("orderId");
+  const file = formData.get("photo");
+  if (typeof orderId !== "string" || orderId.trim() === "") {
+    return { error: "缺少订单编号" };
+  }
+  if (!(file instanceof File) || file.size === 0) {
+    return { error: "请先选择一张照片" };
+  }
+  const ext = PHOTO_EXT[file.type];
+  if (!ext) {
+    return { error: "只支持 JPG / PNG / WebP 图片" };
+  }
+  if (file.size > MAX_PHOTO_BYTES) {
+    return { error: "照片太大了，请压缩到 5MB 以内" };
+  }
+
+  // 文件名随机，扩展名由 MIME 类型决定（不用用户给的文件名）
+  const fileName = `${orderId}-${randomUUID()}${ext}`;
+  const uploadDir = path.join(process.cwd(), "public", "uploads");
+
+  try {
+    await mkdir(uploadDir, { recursive: true });
+    const buffer = Buffer.from(await file.arrayBuffer());
+    await writeFile(path.join(uploadDir, fileName), buffer);
+  } catch (error) {
+    console.error("[orders] 保存照片失败", error);
+    return { error: "保存照片失败，请再试一次" };
+  }
+
+  try {
+    await service.attachProofPhoto(ctxFromUser(user), {
+      orderId,
+      photoUrl: `/uploads/${fileName}`,
+    });
+  } catch (error) {
+    return { error: messageOf(error) };
+  }
+
+  revalidatePath(`/console/orders/${orderId}`);
+  revalidatePath("/driver");
+  return { ok: "照片已保存" };
 }

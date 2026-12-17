@@ -23,6 +23,7 @@ model Organization {
   orders          Order[]
   orderActivities OrderActivity[]
   vehicles        Vehicle[]
+  vehiclePositions VehiclePosition[]
 }
 
 // 用户
@@ -41,6 +42,7 @@ model User {
   createdOrders   Order[]         @relation("OrderCreatedBy")
   drivingOrders   Order[]         @relation("OrderDriver")
   orderActivities OrderActivity[] @relation("OrderActivityActor")
+  vehiclePositions VehiclePosition[] @relation("VehiclePositionDriver")
 }
 
 // 登录会话：浏览器里那枚"已登录"的凭证对应的记录
@@ -103,10 +105,16 @@ model Order {
   createdById String?
   createdBy   User?   @relation("OrderCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
 
+  // 签收照片：司机送达时拍一张存证（先存本地 public/uploads，后续可换对象存储）
+  proofPhotoUrl String?
+  // 送达确认时间：司机点「确认送达」的时刻（状态变 delivered 时写入）
+  deliveredAt   DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   activities OrderActivity[]
+  positions  VehiclePosition[]
 
   @@unique([organizationId, orderNo])
   @@index([organizationId, status])
@@ -133,4 +141,25 @@ model OrderActivity {
   createdAt DateTime @default(now())
 
   @@index([organizationId, orderId, createdAt])
+}
+
+// 车辆/司机位置上报：司机在司机端点「记录位置」，浏览器 Geolocation 拿到的坐标写这里
+model VehiclePosition {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  driverId String
+  driver   User   @relation("VehiclePositionDriver", fields: [driverId], references: [id], onDelete: Cascade)
+
+  orderId String?
+  order   Order?  @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  latitude  Float
+  longitude Float
+  accuracy  Float? // 米，浏览器回报的定位精度（选填）
+
+  createdAt DateTime @default(now())
+
+  @@index([organizationId, driverId, createdAt])
 }
