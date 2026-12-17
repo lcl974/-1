@@ -32,7 +32,15 @@ export function SidebarNav({
       ],
     },
     ...(showDispatch
-      ? [{ label: "调度", items: [{ href: "/console/dispatch", label: "派单" }] }]
+      ? [
+          {
+            label: "调度",
+            items: [
+              { href: "/console/dashboard", label: "看板" },
+              { href: "/console/dispatch", label: "派单" },
+            ],
+          },
+        ]
       : []),
     ...(showDriverApp
       ? [{ label: "司机端", items: [{ href: "/driver", label: "我的订单（手机版）" }] }]

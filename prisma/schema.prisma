@@ -92,6 +92,12 @@ model Order {
   cargoWeightKg Int?
   originAddress String
   destAddress   String
+
+  // 起终点坐标（可选，建单时填；调度看板用来在坐标网格上画点）
+  originLat Float?
+  originLng Float?
+  destLat   Float?
+  destLng   Float?
   amountCents   Int? // 运费，单位"分"。钱不用小数存，避免 0.1 + 0.2 ≠ 0.3
   remark        String?
 

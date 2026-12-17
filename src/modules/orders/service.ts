@@ -97,6 +97,10 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
         destAddress: input.destAddress,
         amountCents,
         remark: input.remark,
+        originLat: input.originLat,
+        originLng: input.originLng,
+        destLat: input.destLat,
+        destLng: input.destLng,
         actorId: ctx.userId,
       });
     } catch (error) {
@@ -398,4 +402,31 @@ export async function getOrderStats(ctx: Ctx) {
   }
 
   return { total, counts };
+}
+
+// 调度看板的数据：待派单数、在途车辆数、今日送达、有坐标的在途订单、司机最新位置
+export async function getDashboardData(ctx: Ctx) {
+  assertCanManage(ctx);
+
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const [pendingCount, activeDrivers, deliveredToday, activeOrders, positions] = await Promise.all([
+    repo.countOrdersByStatus({ orgId: ctx.orgId }),
+    repo.countActiveDrivers(ctx.orgId),
+    repo.countDeliveredSince({ orgId: ctx.orgId, since: todayStart }),
+    repo.listActiveOrdersWithCoords(ctx.orgId),
+    fleetService.latestPositions(ctx),
+  ]);
+
+  const pending = pendingCount.find((g) => g.status === "created")?._count._all ?? 0;
+
+  // 每个司机只留最新一条位置
+  const seen = new Set<string>();
+  const latestPositions = positions.filter((p) => {
+    if (seen.has(p.driverId)) return false;
+    seen.add(p.driverId);
+    return true;
+  });
+
+  return { pending, activeDrivers, deliveredToday, activeOrders, positions: latestPositions };
 }

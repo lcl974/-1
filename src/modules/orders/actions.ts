@@ -45,6 +45,10 @@ export async function createOrderAction(
     destAddress: formData.get("destAddress"),
     amountYuan: formData.get("amountYuan"),
     remark: formData.get("remark"),
+    originLat: formData.get("originLat"),
+    originLng: formData.get("originLng"),
+    destLat: formData.get("destLat"),
+    destLng: formData.get("destLng"),
   });
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "请检查填写内容" };

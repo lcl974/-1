@@ -71,6 +71,10 @@ async function main() {
   const demoOrders = [
     {
       orderNo: "YC-20261217-0001",
+      originLat: 30.638,
+      originLng: 119.680,
+      destLat: 30.642,
+      destLng: 119.692,
       status: "created",
       customerName: "城东便利店",
       customerPhone: "13800001111",
@@ -93,6 +97,10 @@ async function main() {
     },
     {
       orderNo: "YC-20261217-0002",
+      originLat: 30.63,
+      originLng: 119.685,
+      destLat: 30.558,
+      destLng: 119.552,
       status: "assigned",
       customerName: "老张水果店",
       customerPhone: "13900002222",
@@ -123,6 +131,10 @@ async function main() {
     },
     {
       orderNo: "YC-20261217-0003",
+      originLat: 30.615,
+      originLng: 119.672,
+      destLat: 30.592,
+      destLng: 119.785,
       status: "in_transit",
       customerName: "顺发五金建材",
       customerPhone: "13700003333",
@@ -161,6 +173,10 @@ async function main() {
     },
     {
       orderNo: "YC-20261217-0004",
+      originLat: 30.52,
+      originLng: 119.61,
+      destLat: 30.632,
+      destLng: 119.688,
       status: "delivered",
       customerName: "安吉白茶合作社",
       customerPhone: "13600004444",
@@ -237,6 +253,10 @@ async function main() {
     },
     {
       orderNo: "YC-20261217-0006",
+      originLat: 30.64,
+      originLng: 119.69,
+      destLat: 30.558,
+      destLng: 119.552,
       status: "created",
       customerName: "老街粮油店",
       customerPhone: "13400006666",
@@ -261,10 +281,12 @@ async function main() {
 
   for (const { timeline, ...orderData } of demoOrders) {
     const assignedStep = timeline.find((s) => s.type === "assigned");
+    const deliveredStep = timeline.find((s) => s.toStatus === "delivered");
     const data = {
       ...orderData,
       createdAt: timeline[0].at,
       assignedAt: assignedStep ? assignedStep.at : null,
+      deliveredAt: deliveredStep ? deliveredStep.at : null,
       createdById: owner.id,
     };
 

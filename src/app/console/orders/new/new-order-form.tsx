@@ -90,6 +90,34 @@ export function NewOrderForm() {
           placeholder="180"
         />
         <Field label="备注" name="remark" placeholder="例如：上午 10 点前送到" />
+        <Field
+          hint="选填，调度看板用来在地图上定位起点"
+          inputMode="decimal"
+          label="起点纬度"
+          name="originLat"
+          placeholder="30.27"
+        />
+        <Field
+          hint="选填"
+          inputMode="decimal"
+          label="起点经度"
+          name="originLng"
+          placeholder="120.15"
+        />
+        <Field
+          hint="选填"
+          inputMode="decimal"
+          label="终点纬度"
+          name="destLat"
+          placeholder="30.28"
+        />
+        <Field
+          hint="选填"
+          inputMode="decimal"
+          label="终点经度"
+          name="destLng"
+          placeholder="120.16"
+        />
 
         {state?.error && (
           <p className="rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs text-red-300 sm:col-span-2">

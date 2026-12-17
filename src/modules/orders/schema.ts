@@ -38,6 +38,18 @@ function optionalInt(label: string, min: number, max: number) {
   );
 }
 
+// 可选坐标：留空 = 不填；填了就要在合法范围内
+function optionalCoord(label: string, min: number, max: number) {
+  return z.preprocess(
+    emptyToUndefined,
+    z.coerce
+      .number({ error: `${label}要填数字` })
+      .min(min, `${label}要在 ${min} 到 ${max} 之间`)
+      .max(max, `${label}要在 ${min} 到 ${max} 之间`)
+      .optional(),
+  );
+}
+
 export const createOrderSchema = z.object({
   customerName: requiredText("请填写客户名称", 1, "请填写客户名称", 50, "客户名称太长了"),
   customerPhone: optionalText(30, "客户电话太长了"),
@@ -67,6 +79,11 @@ export const createOrderSchema = z.object({
       .optional(),
   ),
   remark: optionalText(200, "备注最多 200 字"),
+  // 起终点坐标（可选）：调度看板在坐标网格上画点用
+  originLat: optionalCoord("起点纬度", -90, 90),
+  originLng: optionalCoord("起点经度", -180, 180),
+  destLat: optionalCoord("终点纬度", -90, 90),
+  destLng: optionalCoord("终点经度", -180, 180),
 });
 
 export const changeStatusSchema = z.object({

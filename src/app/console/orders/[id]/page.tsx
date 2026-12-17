@@ -139,7 +139,23 @@ export default async function OrderDetailPage({
             label="派单时间"
             value={order.assignedAt ? formatDateTime(order.assignedAt) : "—"}
           />
+          {order.deliveredAt && (
+            <Info label="送达时间" value={formatDateTime(order.deliveredAt)} />
+          )}
         </dl>
+
+        {order.proofPhotoUrl && (
+          <div className="mt-5 border-t border-slate-800 pt-4">
+            <p className="text-xs font-medium text-slate-400">签收照片</p>
+            {/* 普通 img 即可：照片存在本地 public/uploads，不经过 Next 图片优化 */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              alt="签收照片"
+              className="mt-2 max-h-64 rounded-lg border border-slate-800 object-contain"
+              src={order.proofPhotoUrl}
+            />
+          </div>
+        )}
 
         {canAssign && (
           <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-slate-800 pt-4">

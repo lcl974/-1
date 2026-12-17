@@ -139,3 +139,9 @@ export async function reportPosition(
     throw error;
   }
 }
+
+// 调度看板用：本公司最近的上报位置（按司机去重由调用方做）
+export async function latestPositions(ctx: Ctx) {
+  assertCanManage(ctx);
+  return repo.latestPositions(ctx.orgId);
+}

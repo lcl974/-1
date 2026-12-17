@@ -102,6 +102,10 @@ export type CreateOrderData = {
   destAddress: string;
   amountCents?: number;
   remark?: string;
+  originLat?: number;
+  originLng?: number;
+  destLat?: number;
+  destLng?: number;
   actorId: string;
 };
 
@@ -120,6 +124,10 @@ export async function createOrderWithActivity(data: CreateOrderData) {
         destAddress: data.destAddress,
         amountCents: data.amountCents,
         remark: data.remark,
+        originLat: data.originLat,
+        originLng: data.originLng,
+        destLat: data.destLat,
+        destLng: data.destLng,
         createdById: data.actorId,
       },
     });
@@ -155,7 +163,11 @@ export async function applyStatusChange(params: {
         organizationId: params.orgId,
         status: params.fromStatus,
       },
-      data: { status: params.toStatus },
+      // 送达时记一次送达时间，看板「今日送达」和详情页都靠它
+      data: {
+        status: params.toStatus,
+        ...(params.toStatus === "delivered" ? { deliveredAt: new Date() } : {}),
+      },
     });
 
     if (updated.count === 0) return null;
@@ -352,4 +364,53 @@ export async function cancelOrdersBatch(params: {
 
     return { count: updated.count };
   });
+}
+
+// ===== 调度看板 =====
+// 今日送达数：deliveredAt 落在今天 0 点之后
+export async function countDeliveredSince(params: { orgId: string; since: Date }) {
+  return db.order.count({
+    where: {
+      organizationId: params.orgId,
+      status: "delivered",
+      deliveredAt: { gte: params.since },
+    },
+  });
+}
+
+// 在途订单（已派单 / 运输中 / 已装车 / 到达卸货点）带坐标，给调度看板画点
+export async function listActiveOrdersWithCoords(orgId: string) {
+  return db.order.findMany({
+    where: {
+      organizationId: orgId,
+      status: { in: ["assigned", "in_transit", "loaded", "arriving"] },
+    },
+    select: {
+      id: true,
+      orderNo: true,
+      status: true,
+      originAddress: true,
+      destAddress: true,
+      originLat: true,
+      originLng: true,
+      destLat: true,
+      destLng: true,
+      driverId: true,
+    },
+    take: 100,
+  });
+}
+
+// 在途订单的去重司机数（调度看板「在途车辆」）
+export async function countActiveDrivers(orgId: string) {
+  const rows = await db.order.findMany({
+    where: {
+      organizationId: orgId,
+      status: { in: ["assigned", "in_transit", "loaded", "arriving"] },
+      driverId: { not: null },
+    },
+    select: { driverId: true },
+    distinct: ["driverId"],
+  });
+  return rows.length;
 }
