@@ -36,6 +36,12 @@ export async function notifyUsers(
   }
 }
 
+// 某个角色的所有用户 id（订单模块发超时提醒用）
+export async function usersByRole(orgId: string, role: string): Promise<string[]> {
+  const users = await repo.listUsersByRole(orgId, role);
+  return users.map((u) => u.id);
+}
+
 // 给某个角色的所有人发
 export async function notifyRole(
   orgId: string,

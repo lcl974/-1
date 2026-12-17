@@ -13,11 +13,12 @@ type FieldProps = {
   placeholder: string;
   required?: boolean;
   inputMode?: "text" | "decimal" | "tel";
+  type?: "text" | "datetime-local";
   hint?: string;
   wide?: boolean;
 };
 
-function Field({ label, name, placeholder, required, inputMode, hint, wide }: FieldProps) {
+function Field({ label, name, placeholder, required, inputMode, type = "text", hint, wide }: FieldProps) {
   return (
     <label className={wide ? "block sm:col-span-2" : "block"}>
       <span className="mb-1.5 block text-xs text-slate-400">
@@ -34,7 +35,7 @@ function Field({ label, name, placeholder, required, inputMode, hint, wide }: Fi
         name={name}
         placeholder={placeholder}
         required={required}
-        type="text"
+        type={type}
       />
       {hint && <span className="mt-1 block text-[11px] text-slate-600">{hint}</span>}
     </label>
@@ -106,6 +107,13 @@ export function NewOrderForm({
           placeholder="180"
         />
         <Field label="备注" name="remark" placeholder="例如：上午 10 点前送到" />
+        <Field
+          hint="过了这个时间还没送达会标「超时」并提醒调度"
+          label="要求送达时间"
+          name="dueAt"
+          placeholder=""
+          type="datetime-local"
+        />
         <Field
           hint="选填，调度看板用来在地图上定位起点"
           inputMode="decimal"

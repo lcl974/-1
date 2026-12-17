@@ -83,6 +83,10 @@ export default async function OrderDetailPage({
   }));
 
   const ended = order.status === "delivered" || order.status === "cancelled";
+  // 超时：有要求送达时间、已经过了、还没到送达 / 取消
+  // 服务端组件里直接读当前时间（不在渲染函数里调用 Date.now，避开 react-compiler 的纯函数检查）
+  const now = new Date();
+  const overdue = !ended && !!order.dueAt && order.dueAt.getTime() < now.getTime();
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -98,7 +102,14 @@ export default async function OrderDetailPage({
             {order.createdBy ? ` · 由 ${order.createdBy.name} 创建` : ""}
           </p>
         </div>
-        <StatusBadge status={order.status} />
+        <div className="flex items-center gap-2">
+          {overdue && (
+            <span className="rounded-full border border-red-500/40 bg-red-500/15 px-2.5 py-0.5 text-xs text-red-300">
+              超时未送达
+            </span>
+          )}
+          <StatusBadge status={order.status} />
+        </div>
       </div>
 
       <section className="mt-8 rounded-2xl border border-slate-800 bg-slate-900/40 p-6">
@@ -114,6 +125,23 @@ export default async function OrderDetailPage({
           <Info label="起点" value={order.originAddress} />
           <Info label="终点" value={order.destAddress} />
           <Info label="运费" value={formatMoney(order.amountCents)} />
+          <Info
+            label="要求送达时间"
+            value={
+              order.dueAt ? (
+                <>
+                  {formatDateTime(order.dueAt)}
+                  {overdue && (
+                    <span className="ml-2 rounded bg-red-500/15 px-1.5 py-0.5 text-[10px] text-red-300">
+                      已超时
+                    </span>
+                  )}
+                </>
+              ) : (
+                "—"
+              )
+            }
+          />
           <Info label="备注" value={order.remark ?? "—"} />
         </dl>
       </section>

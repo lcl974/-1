@@ -81,6 +81,16 @@ export const createOrderSchema = z.object({
       .optional(),
   ),
   remark: optionalText(200, "备注最多 200 字"),
+  // 要求送达时间（选填）：<input type="datetime-local"> 传 `YYYY-MM-DDTHH:mm`，按北京时间理解
+  dueAt: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .trim()
+      .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "要求送达时间格式不对")
+      .refine((v) => !Number.isNaN(Date.parse(v + ":00+08:00")), "要求送达时间不是合法时间")
+      .optional(),
+  ),
   // 起终点坐标（可选）：调度看板在坐标网格上画点用
   originLat: optionalCoord("起点纬度", -90, 90),
   originLng: optionalCoord("起点经度", -180, 180),

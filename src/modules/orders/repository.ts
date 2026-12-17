@@ -104,6 +104,7 @@ export type CreateOrderData = {
   destAddress: string;
   amountCents?: number;
   remark?: string;
+  dueAt?: Date;
   originLat?: number;
   originLng?: number;
   destLat?: number;
@@ -127,6 +128,7 @@ export async function createOrderWithActivity(data: CreateOrderData) {
         destAddress: data.destAddress,
         amountCents: data.amountCents,
         remark: data.remark,
+        dueAt: data.dueAt,
         originLat: data.originLat,
         originLng: data.originLng,
         destLat: data.destLat,
@@ -611,9 +613,45 @@ export async function listActiveOrdersWithCoords(orgId: string) {
       destLat: true,
       destLng: true,
       driverId: true,
+      dueAt: true,
     },
     take: 100,
   });
+}
+
+// 超时未送达：有要求送达时间、已过时、状态还没到 delivered / cancelled
+export async function listOverdueOrders(orgId: string, now: Date) {
+  return db.order.findMany({
+    where: {
+      organizationId: orgId,
+      dueAt: { lt: now, not: null },
+      status: { in: ["created", "assigned", "in_transit", "loaded", "arriving"] },
+    },
+    select: {
+      id: true,
+      orderNo: true,
+      status: true,
+      customerName: true,
+      dueAt: true,
+      driver: { select: { name: true } },
+    },
+    orderBy: { dueAt: "asc" },
+    take: 50,
+  });
+}
+
+// 已经就同一单发过超时提醒吗（避免看板刷新一次就发一遍）
+export async function hasOverdueReminder(orgId: string, userId: string, orderNo: string) {
+  const hit = await db.notification.findFirst({
+    where: {
+      organizationId: orgId,
+      userId,
+      link: { contains: `orderNo=${orderNo}` },
+      title: { startsWith: "订单超时" },
+    },
+    select: { id: true },
+  });
+  return !!hit;
 }
 
 // 在途订单的去重司机数（调度看板「在途车辆」）

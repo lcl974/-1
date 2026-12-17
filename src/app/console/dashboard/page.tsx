@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ctxFromUser } from "@/lib/ctx";
+import { formatDateTime } from "@/lib/format";
 import { requireUser } from "@/modules/iam/current-user";
 import { canManageOrders, getDashboardData } from "@/modules/orders/service";
 import { AutoRefresh } from "./auto-refresh";
@@ -59,6 +60,33 @@ export default async function DashboardPage() {
         </p>
         <CoordGrid orders={data.activeOrders} />
       </section>
+
+      {data.overdue.length > 0 && (
+        <section className="mt-6 rounded-2xl border border-red-500/30 bg-red-500/5 p-5">
+          <h2 className="text-sm font-medium text-red-200">
+            超时未送达（{data.overdue.length} 单）
+          </h2>
+          <p className="mt-1 text-xs text-slate-500">
+            过了要求送达时间还没到。调度和老板已收到站内提醒（同一单只提醒一次）。
+          </p>
+          <ul className="mt-3 divide-y divide-slate-800">
+            {data.overdue.map((o) => (
+              <li className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm" key={o.id}>
+                <Link className="font-mono text-xs text-indigo-300 hover:text-indigo-200" href={`/console/orders/${o.id}`}>
+                  {o.orderNo}
+                </Link>
+                <span className="text-xs text-slate-400">
+                  {o.customerName}
+                  {o.driverName ? ` · ${o.driverName}` : " · 还没派司机"}
+                </span>
+                <span className="text-xs text-red-300">
+                  要求 {o.dueAt ? formatDateTime(o.dueAt) : "—"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="mt-6 rounded-2xl border border-slate-800 bg-slate-900/40 p-5">
         <h2 className="text-sm font-medium text-slate-300">司机最新位置</h2>

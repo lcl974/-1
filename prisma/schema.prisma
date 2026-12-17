@@ -131,6 +131,8 @@ model Order {
   proofPhotoUrl String?
   // 送达确认时间：司机点「确认送达」的时刻（状态变 delivered 时写入）
   deliveredAt   DateTime?
+  // 要求送达时间（可选，建单时填）：超过这个时间还没送达，看板和详情页标「超时」
+  dueAt         DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

@@ -159,6 +159,7 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
         destAddress: input.destAddress,
         amountCents,
         remark: input.remark,
+        dueAt: input.dueAt ? new Date(input.dueAt + ":00+08:00") : undefined,
         originLat: input.originLat,
         originLng: input.originLng,
         destLat: input.destLat,
@@ -558,13 +559,20 @@ export async function getDashboardData(ctx: Ctx) {
 
   const now = new Date();
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const [pendingCount, activeDrivers, deliveredToday, activeOrders, positions] = await Promise.all([
-    repo.countOrdersByStatus({ orgId: ctx.orgId }),
-    repo.countActiveDrivers(ctx.orgId),
-    repo.countDeliveredSince({ orgId: ctx.orgId, since: todayStart }),
-    repo.listActiveOrdersWithCoords(ctx.orgId),
-    fleetService.latestPositions(ctx),
-  ]);
+  const [pendingCount, activeDrivers, deliveredToday, activeOrders, positions, overdueOrders] =
+    await Promise.all([
+      repo.countOrdersByStatus({ orgId: ctx.orgId }),
+      repo.countActiveDrivers(ctx.orgId),
+      repo.countDeliveredSince({ orgId: ctx.orgId, since: todayStart }),
+      repo.listActiveOrdersWithCoords(ctx.orgId),
+      fleetService.latestPositions(ctx),
+      repo.listOverdueOrders(ctx.orgId, now),
+    ]);
+
+  // 超时提醒：看板打开时顺手给调度和老板发站内消息（同一单只发一次）
+  if (overdueOrders.length > 0) {
+    await remindOverdue(ctx.orgId, overdueOrders);
+  }
 
   const pending = pendingCount.find((g) => g.status === "created")?._count._all ?? 0;
 
@@ -576,5 +584,60 @@ export async function getDashboardData(ctx: Ctx) {
     return true;
   });
 
-  return { pending, activeDrivers, deliveredToday, activeOrders, positions: latestPositions };
+  return {
+    pending,
+    activeDrivers,
+    deliveredToday,
+    activeOrders,
+    positions: latestPositions,
+    overdue: overdueOrders.map((o) => ({
+      id: o.id,
+      orderNo: o.orderNo,
+      status: o.status,
+      customerName: o.customerName,
+      dueAt: o.dueAt,
+      driverName: o.driver?.name ?? null,
+    })),
+  };
+}
+
+// 超时提醒：给调度、老板各发一条「订单超时：<单号>」，正文「要求 HH:mm 送达，现在还没到」。
+// 同一单对同一个人只发一次（靠 hasOverdueReminder 按 orderNo 判重）。
+async function remindOverdue(
+  orgId: string,
+  overdue: { id: string; orderNo: string; dueAt: Date | null; status: string }[],
+) {
+  try {
+    const targets = [
+      ...(await notificationService.usersByRole(orgId, "dispatcher")),
+      ...(await notificationService.usersByRole(orgId, "owner")),
+    ];
+    for (const o of overdue) {
+      const title = `订单超时：${o.orderNo}`;
+      const body = `要求 ${formatBeijing(o.dueAt)} 送达，现在还没到`;
+      for (const userId of targets) {
+        const already = await repo.hasOverdueReminder(orgId, userId, o.orderNo);
+        if (already) continue;
+        await notificationService.notifyUsers(orgId, [userId], {
+          title,
+          body,
+          link: `/console/orders/${o.id}?orderNo=${o.orderNo}`,
+        });
+      }
+    }
+  } catch (error) {
+    console.error("[orders] 超时提醒失败", error);
+  }
+}
+
+function formatBeijing(d: Date | null): string {
+  if (!d) return "";
+  return new Intl.DateTimeFormat("zh-CN", {
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: "Asia/Shanghai",
+  }).format(d);
 }

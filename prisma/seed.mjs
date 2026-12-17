@@ -284,6 +284,9 @@ async function main() {
     const deliveredStep = timeline.find((s) => s.toStatus === "delivered");
     const data = {
       ...orderData,
+      // 要求送达时间（演示超时）：0003 运输中且要求 2 小时前送达 → 看板会标超时并提醒；0002 要求明天送达
+      ...(orderData.orderNo === "YC-20261217-0003" ? { dueAt: new Date(now - 2 * HOUR) } : {}),
+      ...(orderData.orderNo === "YC-20261217-0002" ? { dueAt: new Date(now + 24 * HOUR) } : {}),
       createdAt: timeline[0].at,
       assignedAt: assignedStep ? assignedStep.at : null,
       deliveredAt: deliveredStep ? deliveredStep.at : null,
