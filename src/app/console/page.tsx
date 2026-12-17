@@ -4,6 +4,8 @@ import { ctxFromUser } from "@/lib/ctx";
 import { requireUser } from "@/modules/iam/current-user";
 import { getOrderStats } from "@/modules/orders/service";
 import { ORDER_STATUSES, STATUS_LABEL } from "@/modules/orders/state-machine";
+import { formatDateTime } from "@/lib/format";
+import { listRecentActivities } from "@/modules/orders/repository";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +21,7 @@ export default async function ConsolePage() {
   const isDriver = user.role === "driver";
 
   // 注意：这两条查询都只查"我的公司"；订单统计在司机身份下还会再按 driverId 过滤
-  const [members, stats] = await Promise.all([
+  const [members, stats, recentActivities] = await Promise.all([
     isDriver
       ? Promise.resolve([])
       : db.user.findMany({
@@ -27,6 +29,7 @@ export default async function ConsolePage() {
           orderBy: { createdAt: "asc" },
         }),
     getOrderStats(ctx),
+    isDriver ? Promise.resolve([]) : listRecentActivities(ctx.orgId, 10),
   ]);
 
   const inProgress =
@@ -89,6 +92,38 @@ export default async function ConsolePage() {
           ))}
         </div>
       </section>
+
+      {!isDriver && (
+        <section className="mt-6 rounded-2xl border border-slate-800 bg-slate-900/40 p-6">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-sm font-medium text-slate-300">最近操作记录</h2>
+            <span className="text-xs text-slate-500">全公司最近 10 条动态</span>
+          </div>
+          {recentActivities.length === 0 ? (
+            <p className="mt-3 text-sm text-slate-500">还没有操作记录。</p>
+          ) : (
+            <ul className="mt-3 divide-y divide-slate-800">
+              {recentActivities.map((a) => (
+                <li className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs" key={a.id}>
+                  <span className="min-w-0">
+                    <Link
+                      className="font-mono text-indigo-300 hover:text-indigo-200"
+                      href={`/console/orders/${a.order.id}`}
+                    >
+                      {a.order.orderNo}
+                    </Link>
+                    <span className="ml-2 text-slate-400">
+                      {a.actor?.name ?? "系统"}
+                      {a.note ? ` · ${a.note}` : ""}
+                    </span>
+                  </span>
+                  <span className="text-slate-600">{formatDateTime(a.createdAt)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       {isDriver ? (
         <section className="mt-6 rounded-2xl border border-slate-800 bg-slate-900/40 p-6">

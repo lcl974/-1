@@ -702,3 +702,22 @@ export async function latestVehicleByDriver(orgId: string) {
   }
   return map;
 }
+
+// 概览页「最近操作记录」：全公司最近 N 条订单动态（带单号、操作人、备注）
+export function listRecentActivities(orgId: string, take = 10) {
+  return db.orderActivity.findMany({
+    where: { organizationId: orgId },
+    orderBy: { createdAt: "desc" },
+    take,
+    select: {
+      id: true,
+      type: true,
+      fromStatus: true,
+      toStatus: true,
+      note: true,
+      createdAt: true,
+      actor: { select: { name: true } },
+      order: { select: { id: true, orderNo: true } },
+    },
+  });
+}

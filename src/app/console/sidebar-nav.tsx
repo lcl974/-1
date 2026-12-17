@@ -42,6 +42,7 @@ export function SidebarNav({
         ...(showDispatch ? [{ href: "/console/customers", label: "客户" }] : []),
         ...(showFleet ? [{ href: "/console/fleet", label: "车队" }] : []),
         ...(showDispatch ? [{ href: "/console/warehouse", label: "仓储" }] : []),
+        ...(showDispatch ? [{ href: "/console/warehouse/ledger", label: "仓库台账" }] : []),
         ...(showDispatch ? [{ href: "/console/pricing", label: "计价" }] : []),
       ],
     },
