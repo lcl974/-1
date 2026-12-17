@@ -6,6 +6,7 @@ import { ctxFromUser } from "@/lib/ctx";
 import { AppError } from "@/lib/errors";
 import { requireUser } from "@/modules/iam/current-user";
 import {
+  cancelOrdersSchema,
   changeStatusSchema,
   createOrderSchema,
   dispatchOrdersSchema,
@@ -88,6 +89,39 @@ export async function changeStatusAction(
   revalidatePath("/console");
 
   return null; // 成功：清掉之前的错误提示
+}
+
+// 批量取消（订单列表页）：返回 { error } 或 { ok: "已取消 N 单" }
+export type CancelActionState = { error: string } | { ok: string } | null;
+
+export async function cancelOrdersAction(
+  _prev: CancelActionState,
+  formData: FormData,
+): Promise<CancelActionState> {
+  const user = await requireUser();
+
+  const parsed = cancelOrdersSchema.safeParse({
+    orderIds: formData.getAll("orderIds"),
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "请检查勾选的订单" };
+  }
+
+  let result: Awaited<ReturnType<typeof service.cancelOrders>>;
+  try {
+    result = await service.cancelOrders(ctxFromUser(user), parsed.data);
+  } catch (error) {
+    return { error: messageOf(error) };
+  }
+
+  revalidatePath("/console/orders");
+  revalidatePath("/console/dispatch");
+  revalidatePath("/console");
+  for (const id of new Set(parsed.data.orderIds)) {
+    revalidatePath(`/console/orders/${id}`);
+  }
+
+  return { ok: `已取消 ${result.count} 单` };
 }
 
 // 派单页用的返回状态：失败给 { error }，成功给 { ok: "已派单 2 单给 …" }

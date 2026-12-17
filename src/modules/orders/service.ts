@@ -3,8 +3,14 @@ import type { Ctx } from "@/lib/ctx";
 import { AppError } from "@/lib/errors";
 import * as fleetService from "@/modules/fleet/service";
 import * as repo from "./repository";
-import type { CreateOrderInput, DispatchOrdersInput, ListOrdersQuery } from "./schema";
+import type {
+  CancelOrdersInput,
+  CreateOrderInput,
+  DispatchOrdersInput,
+  ListOrdersQuery,
+} from "./schema";
 import {
+  CANCELLABLE_STATUSES,
   canTransition,
   isOrderStatus,
   nextStatuses,
@@ -281,6 +287,60 @@ export async function changeOrderStatus(
   }
 
   return updated;
+}
+
+// 批量取消：老板 / 调度多选若干单一起取消。
+// - 待处理 / 已派单 / 运输中 都可以取消，一批里可以混着不同状态
+// - 已送达 / 已取消 不能取消（状态机说了算，这里只按 CANCELLABLE_STATUSES 检查）
+// - 要么整批成功，要么整批不动
+export async function cancelOrders(ctx: Ctx, input: CancelOrdersInput) {
+  assertCanManage(ctx);
+
+  const orderIds = [...new Set(input.orderIds)];
+  if (orderIds.length === 0) {
+    throw new AppError("NO_ORDERS_SELECTED", "请先勾选要取消的订单", 400);
+  }
+
+  // 勾选框能伪造：Service 自己查一遍这些单在不在本公司
+  const orders = await repo.findOrdersForCancel({ orgId: ctx.orgId, ids: orderIds });
+  if (orders.length !== orderIds.length) {
+    throw new AppError(
+      "ORDER_NOT_FOUND",
+      "选中的订单里有不存在的、或者不属于你的公司，请刷新页面重选",
+      404,
+    );
+  }
+
+  // 状态机规则：已送达 / 已取消 不能再取消
+  const blocked = orders.find((o) => !CANCELLABLE_STATUSES.includes(o.status as OrderStatus));
+  if (blocked) {
+    const label = isOrderStatus(blocked.status) ? STATUS_LABEL[blocked.status] : blocked.status;
+    throw new AppError(
+      "CANCEL_NOT_ALLOWED",
+      `选中的订单里有「${label}」状态的，只有待处理、已派单、运输中的订单可以取消`,
+      409,
+    );
+  }
+
+  try {
+    const result = await repo.cancelOrdersBatch({
+      orgId: ctx.orgId,
+      orderIds,
+      orders,
+      cancellableStatuses: [...CANCELLABLE_STATUSES],
+      actorId: ctx.userId,
+    });
+    return { count: result.count };
+  } catch (error) {
+    if (error instanceof repo.CancelConflictError) {
+      throw new AppError(
+        "STATUS_CONFLICT",
+        "有订单的状态刚刚被别人改过，请刷新页面重试（这一批都没有改动）",
+        409,
+      );
+    }
+    throw error;
+  }
 }
 
 export async function getOrderStats(ctx: Ctx) {

@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { ctxFromUser } from "@/lib/ctx";
-import { formatDateTime, formatMoney } from "@/lib/format";
 import { requireUser } from "@/modules/iam/current-user";
 import { listOrdersQuerySchema } from "@/modules/orders/schema";
 import { canManageOrders, listOrders } from "@/modules/orders/service";
@@ -9,7 +8,7 @@ import {
   STATUS_LABEL,
   type OrderStatus,
 } from "@/modules/orders/state-machine";
-import { StatusBadge } from "@/modules/orders/ui/status-badge";
+import { OrdersTable } from "./orders-table";
 
 export const dynamic = "force-dynamic";
 
@@ -160,8 +159,8 @@ export default async function OrdersPage({
         )}
       </form>
 
-      <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-800">
-        {items.length === 0 ? (
+      {items.length === 0 ? (
+        <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-800">
           <div className="p-10 text-center text-sm text-slate-500">
             {hasFilter ? (
               <>没有找到符合条件的订单。</>
@@ -181,56 +180,23 @@ export default async function OrdersPage({
               <>没有「{STATUS_LABEL[query.status]}」状态的订单。</>
             )}
           </div>
-        ) : (
-          <table className="w-full min-w-[540px] table-fixed text-left text-sm">
-            <thead className="bg-slate-900/60 text-xs text-slate-400">
-              <tr>
-                <th className="w-[132px] px-2 py-3 font-normal">订单号 / 创建时间</th>
-                <th className="w-[88px] px-2 py-3 font-normal">客户</th>
-                <th className="w-[96px] px-2 py-3 font-normal">货物</th>
-                <th className="px-2 py-3 font-normal">路线</th>
-                <th className="w-[78px] px-2 py-3 font-normal">运费</th>
-                <th className="w-[72px] px-2 py-3 font-normal">状态</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800">
-              {items.map((o) => (
-                <tr key={o.id} className="hover:bg-slate-900/40">
-                  <td className="px-2 py-2.5">
-                    <Link
-                      className="block truncate font-mono text-xs text-indigo-300 hover:text-indigo-200"
-                      href={`/console/orders/${o.id}`}
-                    >
-                      {o.orderNo}
-                    </Link>
-                    <span className="mt-0.5 block truncate text-[11px] text-slate-500">
-                      {formatDateTime(o.createdAt)}
-                    </span>
-                  </td>
-                  <td className="truncate px-2 py-2.5" title={o.customerName}>
-                    {o.customerName}
-                  </td>
-                  <td className="truncate px-2 py-2.5 text-slate-300" title={o.cargoName}>
-                    {o.cargoName}
-                  </td>
-                  <td
-                    className="truncate px-2 py-2.5 text-xs text-slate-400"
-                    title={`${o.originAddress} → ${o.destAddress}`}
-                  >
-                    {o.originAddress} → {o.destAddress}
-                  </td>
-                  <td className="truncate px-2 py-2.5 text-slate-300" title={formatMoney(o.amountCents)}>
-                    {formatMoney(o.amountCents)}
-                  </td>
-                  <td className="whitespace-nowrap px-2 py-2.5">
-                    <StatusBadge status={o.status} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+        </div>
+      ) : (
+        <OrdersTable
+          canManage={canManage}
+          items={items.map((o) => ({
+            id: o.id,
+            orderNo: o.orderNo,
+            customerName: o.customerName,
+            cargoName: o.cargoName,
+            originAddress: o.originAddress,
+            destAddress: o.destAddress,
+            amountCents: o.amountCents,
+            status: o.status,
+            createdAt: o.createdAt,
+          }))}
+        />
+      )}
 
       {totalPages > 1 && (
         <div className="mt-4 flex items-center justify-between text-xs text-slate-400">

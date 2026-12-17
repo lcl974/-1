@@ -262,3 +262,55 @@ export async function countOrdersByStatus(params: { orgId: string; driverId?: st
     _count: { _all: true },
   });
 }
+
+// ===== 批量取消 =====
+// 只取 id 和状态：Service 用来确认"选中的每一单都在本公司、且都能取消"
+export async function findOrdersForCancel(params: { orgId: string; ids: string[] }) {
+  return db.order.findMany({
+    where: { organizationId: params.orgId, id: { in: params.ids } },
+    select: { id: true, status: true },
+  });
+}
+
+// 在事务里抛出它 → 整批回滚（这一批一单都不改），Service 再翻译成中文提示
+export class CancelConflictError extends Error {}
+
+// 批量取消：一批订单在同一事务里一起改成 cancelled，各记一条动态。
+// 只要有一单在提交前刚被别人改过（状态不在"可取消"的旧状态里、改到的条数对不上），整批回滚。
+export async function cancelOrdersBatch(params: {
+  orgId: string;
+  orderIds: string[];
+  orders: { id: string; status: string }[]; // 提交前查到的每单旧状态，用来把 fromStatus 写进各自动态
+  cancellableStatuses: string[];
+  actorId: string;
+}) {
+  return db.$transaction(async (tx) => {
+    const updated = await tx.order.updateMany({
+      where: {
+        id: { in: params.orderIds },
+        organizationId: params.orgId,
+        // 乐观并发保护：只有状态还在"可取消"里的单才会被改到；其他情况改到的条数会少
+        status: { in: params.cancellableStatuses },
+      },
+      data: { status: "cancelled" },
+    });
+
+    if (updated.count !== params.orderIds.length) {
+      throw new CancelConflictError();
+    }
+
+    const statusById = new Map(params.orders.map((o) => [o.id, o.status]));
+    await tx.orderActivity.createMany({
+      data: params.orderIds.map((orderId) => ({
+        organizationId: params.orgId,
+        orderId,
+        type: "status_changed",
+        fromStatus: statusById.get(orderId) ?? null,
+        toStatus: "cancelled",
+        actorId: params.actorId,
+      })),
+    });
+
+    return { count: updated.count };
+  });
+}

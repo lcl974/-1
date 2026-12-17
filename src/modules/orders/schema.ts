@@ -105,6 +105,23 @@ const searchText = (max = 50) =>
     .catch("")
     .transform((s) => s.slice(0, max));
 
+// 批量取消（订单列表页）：勾选多单一起取消，状态可以是待处理 / 已派单 / 运输中
+// 同一批里允许混着不同状态（都能取消），但"这单是不是本公司的、能不能取消"由 Service 再查
+export const cancelOrdersSchema = z.object({
+  orderIds: z.preprocess(
+    (v) => {
+      const raw = Array.isArray(v) ? v : typeof v === "string" ? v.split(",") : [];
+      return raw
+        .map((s) => (typeof s === "string" ? s.trim() : ""))
+        .filter((s) => s !== "");
+    },
+    z
+      .array(z.string().max(100, "订单编号太长了"))
+      .min(1, "请先勾选要取消的订单")
+      .max(50, "一次最多取消 50 单"),
+  ),
+});
+
 // 列表页的网址参数不可信（用户能随便改 ?status=hack&page=-5），一律兜底
 export const listOrdersQuerySchema = z.object({
   status: z
@@ -125,4 +142,5 @@ export const listOrdersQuerySchema = z.object({
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type ChangeStatusInput = z.infer<typeof changeStatusSchema>;
 export type DispatchOrdersInput = z.infer<typeof dispatchOrdersSchema>;
+export type CancelOrdersInput = z.infer<typeof cancelOrdersSchema>;
 export type ListOrdersQuery = z.infer<typeof listOrdersQuerySchema>;

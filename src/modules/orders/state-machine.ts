@@ -51,6 +51,12 @@ export function nextStatuses(from: string): OrderStatus[] {
   return isOrderStatus(from) ? TRANSITIONS[from] : [];
 }
 
+// 哪些状态可以取消：从这个表里"能走到 cancelled"的那些。
+// 批量取消用它来判断"勾选里的单有没有不能取消的"——规则仍只在这里。
+export const CANCELLABLE_STATUSES: OrderStatus[] = ORDER_STATUSES.filter(
+  (s) => canTransition(s, "cancelled"),
+);
+
 export function canTransition(from: string, to: string): boolean {
   return isOrderStatus(from) && isOrderStatus(to) && TRANSITIONS[from].includes(to);
 }
