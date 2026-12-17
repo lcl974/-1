@@ -23,7 +23,8 @@ const API_EXAMPLES = [
     code: `curl -X POST -H "Authorization: Bearer $YUNCE_KEY" \\
   -H "Content-Type: application/json" -d '{
     "customerName":"城东便利店","cargoName":"饮料 10 箱",
-    "originAddress":"安吉中心仓","destAddress":"城东大道 1 号"
+    "originAddress":"安吉中心仓","destAddress":"城东大道 1 号",
+    "dueAt":"2026-12-18T10:00"
   }' ${"http://localhost:3000"}/api/v1/orders`,
   },
   {

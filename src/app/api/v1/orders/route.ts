@@ -47,6 +47,7 @@ export async function POST(request: Request) {
     destAddress: body.destAddress,
     amountYuan: body.amountYuan,
     remark: body.remark,
+    dueAt: body.dueAt,
     originLat: body.originLat,
     originLng: body.originLng,
     destLat: body.destLat,

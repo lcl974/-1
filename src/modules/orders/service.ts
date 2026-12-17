@@ -110,6 +110,17 @@ function webhookOrderPayload(o: {
 export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
   assertCanManage(ctx);
 
+  // 要求送达时间：不能是已经过去的时间（给 1 分钟容错，避免填"现在"时差几秒被拒）
+  if (input.dueAt) {
+    const due = new Date(input.dueAt + ":00+08:00");
+    if (Number.isNaN(due.getTime())) {
+      throw new AppError("INVALID_DUE_AT", "要求送达时间不是合法时间", 400);
+    }
+    if (due.getTime() < Date.now() - 60_000) {
+      throw new AppError("DUE_AT_IN_PAST", "要求送达时间不能早于现在", 400);
+    }
+  }
+
   // 客户档案：选了 customerId 用档案里的名字和电话；手填客户名则自动找 / 建档案
   const customer = await customerService.resolveCustomerForOrder(ctx, {
     customerId: input.customerId,
