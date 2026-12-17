@@ -89,6 +89,13 @@ export async function changeStatusAction(
   try {
     await service.changeOrderStatus(ctxFromUser(user), parsed.data);
   } catch (error) {
+    // 断网 / 服务连不上时，给司机一句人话 + 提示重试
+    const offline =
+      error instanceof TypeError ||
+      (error instanceof Error && /fetch failed|network/i.test(error.message));
+    if (offline) {
+      return { error: "网络连接失败，状态没有改。请恢复网络后再点一次。" };
+    }
     return { error: messageOf(error) };
   }
 

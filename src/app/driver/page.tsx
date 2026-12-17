@@ -3,6 +3,7 @@ import { ctxFromUser } from "@/lib/ctx";
 import { requireUser } from "@/modules/iam/current-user";
 import { listOrders, getStatusActionTargets } from "@/modules/orders/service";
 import { transitionLabel } from "@/modules/orders/state-machine";
+import { ConnectivityBanner } from "./connectivity-banner";
 import { DriverBoard, type DriverOrderCard } from "./driver-board";
 
 export const dynamic = "force-dynamic";
@@ -44,6 +45,7 @@ export default async function DriverPage() {
 
   return (
     <div>
+      <ConnectivityBanner />
       <h1 className="text-xl font-semibold">我的订单</h1>
       <p className="mt-1 text-xs text-slate-400">
         {user.organization.name} · {user.name}
