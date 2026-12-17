@@ -29,6 +29,10 @@ model Organization {
   stockMovements   StockMovement[]
   pricingRules     PricingRule[]
   driverPayouts    DriverPayout[]
+  customers        Customer[]
+  apiKeys          ApiKey[]
+  webhooks         Webhook[]
+  contacts         Contact[]
 }
 
 // 用户
@@ -133,11 +137,14 @@ model Order {
   positions      VehiclePosition[]
   stockMovements StockMovement[]
   payouts        DriverPayout[]
+  customerId     String?
+  customer       Customer?              @relation(fields: [customerId], references: [id], onDelete: SetNull)
 
   @@unique([organizationId, orderNo])
   @@index([organizationId, status])
   @@index([organizationId, createdAt])
   @@index([organizationId, driverId, status])
+  @@index([organizationId, customerId])
 }
 
 // 订单动态：建单、派单、每次状态流转都记一条，详情页按时间线显示
@@ -292,4 +299,93 @@ model DriverPayout {
 
   @@unique([organizationId, orderId])
   @@index([organizationId, driverId, createdAt])
+}
+
+// ===== 客户主数据（阶段 7）=====
+// 客户 = 一家经常发货的单位；联系人挂在客户下面。
+// 订单上的 customerId 可选：老订单只有手填的 customerName，新订单可以从客户列表里选。
+model Customer {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  name        String // 客户名称，同一家公司内唯一
+  phone       String?
+  address     String?
+  note        String?
+  portalToken String?  @unique // 客户下单门户的分享链接令牌（没开通就是 null）
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  contacts Contact[]
+  orders   Order[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+}
+
+// 客户联系人
+model Contact {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  customerId     String
+  customer       Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  name     String
+  phone    String
+  title    String? // 职务 / 部门，选填
+  isPrimary Boolean @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([organizationId, customerId])
+}
+
+// ===== 开放能力（阶段 7）=====
+// API Key：给外部系统调 REST API 用。和登录会话一样，只存哈希，原文只在创建时显示一次。
+model ApiKey {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  name       String
+  keyHash    String   @unique
+  prefix     String // 如 yc_ab12… 方便辨认
+  scopes     String   @default("orders:read orders:write") // 空格分隔的权限
+  isActive   Boolean  @default(true)
+  lastUsedAt DateTime?
+  createdAt  DateTime @default(now())
+
+  @@index([organizationId, isActive])
+}
+
+// Webhook：订单状态变化时，我们向这个地址 POST 一条 JSON
+model Webhook {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  url    String
+  secret String // 签名密钥，接收方用它验证请求确实来自我们
+  events String @default("order.status_changed") // 逗号分隔的事件名
+  isActive Boolean @default(true)
+  createdAt DateTime @default(now())
+
+  deliveries WebhookDelivery[]
+
+  @@index([organizationId, isActive])
+}
+
+model WebhookDelivery {
+  id         String   @id @default(cuid())
+  webhookId  String
+  webhook    Webhook  @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+  event      String
+  payload    String
+  statusCode Int?
+  error      String?
+  ok         Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([webhookId, createdAt])
 }

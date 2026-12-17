@@ -51,6 +51,8 @@ function optionalCoord(label: string, min: number, max: number) {
 }
 
 export const createOrderSchema = z.object({
+  // 从客户列表里选（可空：手填客户名时不用）
+  customerId: optionalText(50, "客户参数不合法"),
   customerName: requiredText("请填写客户名称", 1, "请填写客户名称", 50, "客户名称太长了"),
   customerPhone: optionalText(30, "客户电话太长了"),
   cargoName: requiredText("请填写货物名称", 1, "请填写货物名称", 50, "货物名称太长了"),

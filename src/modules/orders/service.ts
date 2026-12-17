@@ -4,6 +4,8 @@ import { AppError } from "@/lib/errors";
 import * as fleetService from "@/modules/fleet/service";
 import * as repo from "./repository";
 import * as pricingService from "@/modules/pricing/service";
+import * as customerService from "@/modules/customer/service";
+import * as openApi from "@/modules/openapi/service";
 import {
   distanceBetweenCoords,
   recommendDrivers,
@@ -81,8 +83,38 @@ export function getStatusActionTargets(
   return [];
 }
 
+// Webhook 负载里只放对外安全的字段（不放内部 id 之外的东西，不放司机隐私）
+function webhookOrderPayload(o: {
+  id: string;
+  orderNo: string;
+  status: string;
+  customerName: string;
+  cargoName: string;
+  originAddress: string;
+  destAddress: string;
+  amountCents: number | null;
+}) {
+  return {
+    id: o.id,
+    orderNo: o.orderNo,
+    status: o.status,
+    customerName: o.customerName,
+    cargoName: o.cargoName,
+    originAddress: o.originAddress,
+    destAddress: o.destAddress,
+    amountCents: o.amountCents,
+  };
+}
+
 export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
   assertCanManage(ctx);
+
+  // 客户档案：选了 customerId 用档案里的名字和电话；手填客户名则自动找 / 建档案
+  const customer = await customerService.resolveCustomerForOrder(ctx, {
+    customerId: input.customerId,
+    customerName: input.customerName,
+    customerPhone: input.customerPhone,
+  });
 
   const dateStr = toDateStr(new Date());
   let amountCents: number | undefined =
@@ -114,11 +146,12 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const orderNo = await repo.nextOrderNoForDay({ orgId: ctx.orgId, dateStr });
     try {
-      return await repo.createOrderWithActivity({
+      const created = await repo.createOrderWithActivity({
         orgId: ctx.orgId,
         orderNo,
-        customerName: input.customerName,
-        customerPhone: input.customerPhone,
+        customerId: customer.customerId,
+        customerName: customer.customerName,
+        customerPhone: customer.customerPhone,
         cargoName: input.cargoName,
         cargoWeightKg: input.cargoWeightKg,
         originAddress: input.originAddress,
@@ -131,6 +164,9 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
         destLng: input.destLng,
         actorId: ctx.userId,
       });
+      // 通知 Webhook：建单成功就算发出了，不等它
+      void openApi.emitEvent(ctx.orgId, "order.created", webhookOrderPayload(created));
+      return created;
     } catch (error) {
       const isOrderNoConflict =
         error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
@@ -409,6 +445,12 @@ export async function changeOrderStatus(
   if (!updated) {
     throw new AppError("STATUS_CONFLICT", "订单状态刚刚被别人改过，请刷新后再试", 409);
   }
+
+  void openApi.emitEvent(ctx.orgId, "order.status_changed", {
+    ...webhookOrderPayload(updated),
+    fromStatus: order.status,
+    toStatus: input.to,
+  });
 
   return updated;
 }

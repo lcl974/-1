@@ -397,12 +397,71 @@ async function main() {
   for (const p of people) console.log(" -", p.email, "→", p.role);
   console.log("示例车辆已就绪：" + vehicleSpecs.length + " 辆");
   console.log(
-    "示例订单已就绪：" +
+    "示例订单已就绪（含门户演示单）：" +
       demoOrders.length +
       " 单（待处理 2 单，已派单/运输中/已送达/已取消各 1 单）",
   );
   console.log("示例仓库已就绪：1 个仓库 · " + demoItems.length + " 种货物");
+  // 阶段 7：给已有订单自动建客户档案并挂上，同时加一个带联系人和门户令牌的示例客户
+  for (const name of demoOrders.map((o) => o.customerName)) {
+    const customer = await prisma.customer.upsert({
+      where: { organizationId_name: { organizationId: org.id, name } },
+      update: {},
+      create: { organizationId: org.id, name },
+    });
+    await prisma.order.updateMany({
+      where: { organizationId: org.id, customerName: name, customerId: null },
+      data: { customerId: customer.id },
+    });
+  }
+  const portalCustomer = await prisma.customer.upsert({
+    where: { organizationId_name: { organizationId: org.id, name: "安吉商贸集团" } },
+    update: { phone: "13500001111", address: "安吉县递铺街道 88 号", portalToken: "demo-portal-token-0001" },
+    create: { organizationId: org.id, name: "安吉商贸集团", phone: "13500001111", address: "安吉县递铺街道 88 号", portalToken: "demo-portal-token-0001" },
+  });
+  // 给「安吉商贸集团」造一单已送达的演示订单，客户门户打开就有东西看
+  const portalOrderNo = "YC-20261217-0007";
+  const portalOrder = await prisma.order.findFirst({ where: { organizationId: org.id, orderNo: portalOrderNo } });
+  if (!portalOrder) {
+    const deliveredAt = new Date("2026-12-16T08:30:00+08:00");
+    const po = await prisma.order.create({
+      data: {
+        organizationId: org.id,
+        orderNo: portalOrderNo,
+        status: "delivered",
+        customerId: portalCustomer.id,
+        customerName: portalCustomer.name,
+        customerPhone: portalCustomer.phone,
+        cargoName: "箱装饮料 30 箱",
+        cargoWeightKg: 300,
+        originAddress: "安吉中心仓",
+        destAddress: "安吉县递铺街道 88 号",
+        amountCents: 18000,
+        driverId: driverLi.id,
+        vehicleId: truck.id,
+        assignedAt: deliveredAt,
+        deliveredAt,
+      },
+    });
+    await prisma.orderActivity.createMany({
+      data: [
+        { organizationId: org.id, orderId: po.id, type: "created", toStatus: "created", createdAt: new Date("2026-12-16T09:00:00+08:00") },
+        { organizationId: org.id, orderId: po.id, type: "status_changed", fromStatus: "created", toStatus: "assigned", createdAt: new Date("2026-12-16T09:10:00+08:00") },
+        { organizationId: org.id, orderId: po.id, type: "status_changed", fromStatus: "assigned", toStatus: "in_transit", createdAt: new Date("2026-12-16T09:20:00+08:00") },
+        { organizationId: org.id, orderId: po.id, type: "status_changed", fromStatus: "in_transit", toStatus: "delivered", createdAt: deliveredAt, note: "客户已签收" },
+      ],
+    });
+  }
+  const primaryContact = await prisma.contact.findFirst({
+    where: { organizationId: org.id, customerId: portalCustomer.id, name: "王经理" },
+  });
+  if (!primaryContact) {
+    await prisma.contact.create({
+      data: { organizationId: org.id, customerId: portalCustomer.id, name: "王经理", phone: "13900002222", title: "仓库主管", isPrimary: true },
+    });
+  }
   console.log("示例计费规则已就绪：" + demoRules.length + " 条");
+  console.log("示例客户已就绪：" + demoOrders.length + " 家 + 安吉商贸集团（已开通下单门户）");
 }
 
 main()

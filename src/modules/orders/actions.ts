@@ -37,6 +37,7 @@ export async function createOrderAction(
   const user = await requireUser();
 
   const parsed = createOrderSchema.safeParse({
+    customerId: formData.get("customerId"),
     customerName: formData.get("customerName"),
     customerPhone: formData.get("customerPhone"),
     cargoName: formData.get("cargoName"),

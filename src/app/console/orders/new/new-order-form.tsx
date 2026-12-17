@@ -41,7 +41,11 @@ function Field({ label, name, placeholder, required, inputMode, hint, wide }: Fi
   );
 }
 
-export function NewOrderForm() {
+export function NewOrderForm({
+  customers,
+}: {
+  customers: { id: string; name: string; phone: string | null }[];
+}) {
   const [state, formAction, pending] = useActionState<OrderActionState, FormData>(
     createOrderAction,
     null,
@@ -53,6 +57,18 @@ export function NewOrderForm() {
       className="mt-8 rounded-2xl border border-slate-800 bg-slate-900/40 p-6"
     >
       <div className="grid gap-5 sm:grid-cols-2">
+        <label className="block sm:col-span-2">
+          <span className="mb-1.5 block text-xs text-slate-400">从客户档案里选（选填，选了就不用再填客户名称）</span>
+          <select className={inputClass} defaultValue="" name="customerId">
+            <option value="">— 不选，手填客户名称 —</option>
+            {customers.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+                {c.phone ? " · " + c.phone : ""}
+              </option>
+            ))}
+          </select>
+        </label>
         <Field label="客户名称" name="customerName" placeholder="例如：城东便利店" required />
         <Field
           inputMode="tel"

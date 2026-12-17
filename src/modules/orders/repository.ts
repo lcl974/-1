@@ -95,6 +95,7 @@ export async function nextOrderNoForDay(params: { orgId: string; dateStr: string
 export type CreateOrderData = {
   orgId: string;
   orderNo: string;
+  customerId?: string;
   customerName: string;
   customerPhone?: string;
   cargoName: string;
@@ -119,6 +120,7 @@ export async function createOrderWithActivity(data: CreateOrderData) {
         orderNo: data.orderNo,
         customerName: data.customerName,
         customerPhone: data.customerPhone,
+        customerId: data.customerId,
         cargoName: data.cargoName,
         cargoWeightKg: data.cargoWeightKg,
         originAddress: data.originAddress,

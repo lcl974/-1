@@ -28,6 +28,7 @@ export function SidebarNav({
       label: "数据",
       items: [
         { href: "/console/orders", label: "订单" },
+        ...(showDispatch ? [{ href: "/console/customers", label: "客户" }] : []),
         ...(showFleet ? [{ href: "/console/fleet", label: "车队" }] : []),
         ...(showDispatch ? [{ href: "/console/warehouse", label: "仓储" }] : []),
         ...(showDispatch ? [{ href: "/console/pricing", label: "计价" }] : []),
@@ -41,6 +42,7 @@ export function SidebarNav({
               { href: "/console/dashboard", label: "看板" },
               { href: "/console/dispatch", label: "派单" },
               { href: "/console/payouts", label: "司机账单" },
+              { href: "/console/developers", label: "开放接口" },
             ],
           },
         ]
