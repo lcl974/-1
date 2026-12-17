@@ -1,0 +1,39 @@
+// 数据库结构定义（Prisma Schema）
+// 这份文件是"数据库的设计图"。改这里 → 执行迁移 → 数据库跟着变。
+// 详细说明见 docs/07-数据库入门.md
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// 组织（一家公司 = 一个租户）
+// 所有业务数据都挂在组织下，这是多租户的根
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now())
+
+  users User[]
+}
+
+// 用户
+model User {
+  id             String   @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  name         String
+  email        String
+  passwordHash String?
+  role         String   @default("dispatcher") // owner | dispatcher | driver
+  createdAt    DateTime @default(now())
+
+  // 同一个公司里邮箱不能重复（不同公司可以重复）
+  @@unique([organizationId, email])
+}
