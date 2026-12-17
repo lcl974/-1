@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ctxFromUser } from "@/lib/ctx";
 import { requireUser } from "@/modules/iam/current-user";
@@ -42,6 +43,12 @@ export default async function CustomersPage() {
                     {c.phone || "未填电话"} · {c.address || "未填地址"} · 共 {c._count.orders} 单
                   </p>
                   {c.note && <p className="mt-1 text-xs text-slate-400">{c.note}</p>}
+                  <Link
+                    className="mt-2 inline-block text-xs text-indigo-300 hover:text-indigo-200"
+                    href={`/console/orders?customer=${encodeURIComponent(c.name)}`}
+                  >
+                    看这家的订单 →
+                  </Link>
                 </div>
                 <div className="min-w-0">
                   <PortalToggle
