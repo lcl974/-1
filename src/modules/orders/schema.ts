@@ -134,8 +134,8 @@ export const listOrdersQuerySchema = z.object({
       "cancelled",
     ])
     .catch("all"),
-  q: searchText(50),
-  customer: searchText(50),
+  q: searchText(50).optional(),
+  customer: searchText(50).optional(),
   page: z.coerce.number().int().min(1).catch(1),
 });
 

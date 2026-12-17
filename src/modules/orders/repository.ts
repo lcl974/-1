@@ -44,7 +44,10 @@ export async function listOrders(params: {
       orderBy: { createdAt: "desc" },
       skip: (params.page - 1) * ORDER_PAGE_SIZE,
       take: ORDER_PAGE_SIZE, // 必须分页，不能一次把整张表拉出来
-      include: { createdBy: { select: { name: true } } },
+      include: {
+        createdBy: { select: { name: true } },
+        vehicle: { select: { plateNo: true } },
+      },
     }),
     db.order.count({ where }),
   ]);

@@ -14,9 +14,11 @@ type NavItem = { href: string; label: string; exact?: boolean };
 export function SidebarNav({
   showFleet,
   showDispatch,
+  showDriverApp = false,
 }: {
   showFleet: boolean;
   showDispatch: boolean;
+  showDriverApp?: boolean;
 }) {
   const pathname = usePathname();
 
@@ -31,6 +33,9 @@ export function SidebarNav({
     },
     ...(showDispatch
       ? [{ label: "调度", items: [{ href: "/console/dispatch", label: "派单" }] }]
+      : []),
+    ...(showDriverApp
+      ? [{ label: "司机端", items: [{ href: "/driver", label: "我的订单（手机版）" }] }]
       : []),
     { label: null, items: [{ href: "/db-demo", label: "数据隔离演示" }] },
   ];

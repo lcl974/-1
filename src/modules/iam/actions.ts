@@ -73,7 +73,8 @@ export async function loginAction(
   }
 
   await createSession(user.id);
-  redirect("/console");
+  // 司机登录直接进司机端（手机优先）；老板 / 调度进控制台
+  redirect(user.role === "driver" ? "/driver" : "/console");
 }
 
 export async function logoutAction(): Promise<void> {

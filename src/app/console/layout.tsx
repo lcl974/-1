@@ -36,6 +36,7 @@ export default async function ConsoleLayout({
         <SidebarNav
           showFleet={canManageFleet(user.role)}
           showDispatch={canManageOrders(user.role)}
+          showDriverApp={user.role === "driver"}
         />
 
         <div className="mt-auto space-y-3 border-t border-slate-800 pt-4">
