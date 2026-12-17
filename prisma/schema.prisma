@@ -29,11 +29,24 @@ model User {
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   name         String
-  email        String
+  email        String   @unique
   passwordHash String?
   role         String   @default("dispatcher") // owner | dispatcher | driver
   createdAt    DateTime @default(now())
 
-  // 同一个公司里邮箱不能重复（不同公司可以重复）
-  @@unique([organizationId, email])
+  sessions Session[]
+}
+
+// 登录会话：浏览器里那枚"已登录"的凭证对应的记录
+// 浏览器只拿到随机 token，数据库只存它的 SHA-256 哈希。
+// 这样数据库泄露了，别人也拿不到能直接用的登录凭证。
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
 }

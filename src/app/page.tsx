@@ -80,7 +80,7 @@ export default function Home() {
           <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
             <Link
               className="rounded-xl bg-slate-100 px-6 py-3 text-sm font-medium text-slate-950 transition hover:bg-white"
-              href="/login"
+              href="/console"
             >
               进入控制台
             </Link>
@@ -91,6 +91,12 @@ export default function Home() {
               看看能做什么
             </a>
           </div>
+          <p className="mt-5 text-xs text-slate-500">
+            第一次来？{" "}
+            <Link className="text-indigo-300 hover:text-indigo-200" href="/register">
+              创建一个公司 →
+            </Link>
+          </p>
         </section>
 
         <section id="features" className="grid gap-4 pb-20 sm:grid-cols-3">
