@@ -23,27 +23,62 @@ const TABS: { value: StatusFilter; label: string }[] = [
 export default async function OrdersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; page?: string }>;
+  searchParams: Promise<{ status?: string; page?: string; q?: string; customer?: string }>;
 }) {
   const user = await requireUser();
   const ctx = ctxFromUser(user);
 
   // 网址参数不可信，过一遍 Zod 兜底：乱填就回到"全部 / 第 1 页"
   const sp = await searchParams;
-  const query = listOrdersQuerySchema.parse({ status: sp.status, page: sp.page });
+  const query = listOrdersQuerySchema.parse({
+    status: sp.status,
+    page: sp.page,
+    q: sp.q,
+    customer: sp.customer,
+  });
 
   let page = query.page;
-  let result = await listOrders(ctx, { status: query.status, page });
+  let result = await listOrders(ctx, {
+    status: query.status,
+    q: query.q,
+    customer: query.customer,
+    page,
+  });
 
   // 页码超过总页数（比如手改网址成 ?page=99）就回到最后一页
   const totalPages = Math.max(1, Math.ceil(result.total / result.pageSize));
   if (page > totalPages) {
     page = totalPages;
-    result = await listOrders(ctx, { status: query.status, page });
+    result = await listOrders(ctx, {
+      status: query.status,
+      q: query.q,
+      customer: query.customer,
+      page,
+    });
   }
 
   const { items, total, pageSize } = result;
   const canManage = canManageOrders(user.role);
+
+  // 这个页面所有链接（页签 / 翻页 / 清空搜索）统一用这个函数拼网址：
+  // 改一个条件时，其他条件自动保留，不会"点个页签搜索词就没了"
+  const buildHref = (patch: { status?: string; page?: number; q?: string; customer?: string }) => {
+    const merged = {
+      status: patch.status ?? query.status,
+      page: patch.page ?? 1,
+      q: patch.q ?? query.q,
+      customer: patch.customer ?? query.customer,
+    };
+    const search = new URLSearchParams();
+    if (merged.status !== "all") search.set("status", merged.status);
+    if (merged.q) search.set("q", merged.q);
+    if (merged.customer) search.set("customer", merged.customer);
+    if (merged.page > 1) search.set("page", String(merged.page));
+    const qs = search.toString();
+    return qs ? `/console/orders?${qs}` : "/console/orders";
+  };
+
+  const hasFilter = query.q !== "" || query.customer !== "";
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -85,9 +120,7 @@ export default async function OrdersPage({
                   ? "rounded-full border border-slate-500 bg-slate-800 px-3 py-1 text-xs text-slate-100"
                   : "rounded-full border border-slate-800 px-3 py-1 text-xs text-slate-400 hover:border-slate-600 hover:text-slate-200"
               }
-              href={
-                tab.value === "all" ? "/console/orders" : `/console/orders?status=${tab.value}`
-              }
+              href={buildHref({ status: tab.value })}
             >
               {tab.label}
             </Link>
@@ -95,10 +128,44 @@ export default async function OrdersPage({
         })}
       </div>
 
+      <form className="mt-4 flex flex-wrap items-center gap-2" method="get">
+        <input
+          className="w-56 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none placeholder:text-slate-600 focus:border-indigo-500"
+          defaultValue={query.q}
+          name="q"
+          placeholder="搜索单号 / 客户 / 货物"
+          type="search"
+        />
+        <input
+          className="w-40 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none placeholder:text-slate-600 focus:border-indigo-500"
+          defaultValue={query.customer}
+          name="customer"
+          placeholder="按客户筛选（全名）"
+          type="search"
+        />
+        <input name="status" type="hidden" value={query.status} />
+        <button
+          className="rounded-lg bg-slate-100 px-4 py-2 text-sm font-medium text-slate-950 transition hover:bg-white"
+          type="submit"
+        >
+          搜索
+        </button>
+        {hasFilter && (
+          <Link
+            className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 transition hover:border-slate-500 hover:text-white"
+            href={buildHref({ q: "", customer: "" })}
+          >
+            清空筛选
+          </Link>
+        )}
+      </form>
+
       <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-800">
         {items.length === 0 ? (
           <div className="p-10 text-center text-sm text-slate-500">
-            {query.status === "all" ? (
+            {hasFilter ? (
+              <>没有找到符合条件的订单。</>
+            ) : query.status === "all" ? (
               <>
                 还没有订单。
                 {canManage && (
@@ -174,14 +241,12 @@ export default async function OrdersPage({
             <PageLink
               disabled={page <= 1}
               label="← 上一页"
-              page={page - 1}
-              status={query.status}
+              href={buildHref({ page: page - 1 })}
             />
             <PageLink
               disabled={page >= totalPages}
               label="下一页 →"
-              page={page + 1}
-              status={query.status}
+              href={buildHref({ page: page + 1 })}
             />
           </div>
         </div>
@@ -193,20 +258,17 @@ export default async function OrdersPage({
 function PageLink({
   disabled,
   label,
-  page,
-  status,
+  href,
 }: {
   disabled: boolean;
   label: string;
-  page: number;
-  status: StatusFilter;
+  href: string;
 }) {
   if (disabled) {
     return (
       <span className="rounded-lg border border-slate-800 px-3 py-1.5 text-slate-600">{label}</span>
     );
   }
-  const href = `/console/orders?${status === "all" ? "" : `status=${status}&`}page=${page}`;
   return (
     <Link
       className="rounded-lg border border-slate-700 px-3 py-1.5 text-slate-300 hover:border-slate-500 hover:text-white"

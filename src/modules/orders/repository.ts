@@ -12,12 +12,29 @@ export async function listOrders(params: {
   // 司机只能看派给自己的单：由 Service 按登录身份决定传不传
   driverId?: string;
   status: OrderStatus | "all";
+  // 关键词：单号 / 客户名 / 货物名，任一包含就算命中；空串 = 不搜
+  q?: string;
+  // 客户名精确筛选（"按客户看"）；空串 = 不筛
+  customer?: string;
   page: number;
 }) {
+  const q = params.q?.trim() ?? "";
+  const customer = params.customer?.trim() ?? "";
+
   const where = {
     organizationId: params.orgId,
     ...(params.driverId ? { driverId: params.driverId } : {}),
     ...(params.status === "all" ? {} : { status: params.status }),
+    ...(customer ? { customerName: customer } : {}),
+    ...(q
+      ? {
+          OR: [
+            { orderNo: { contains: q } },
+            { customerName: { contains: q } },
+            { cargoName: { contains: q } },
+          ],
+        }
+      : {}),
   };
 
   // 事务数组：同时查"这一页的数据"和"一共多少条"

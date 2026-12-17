@@ -94,6 +94,17 @@ export const dispatchOrdersSchema = z.object({
   vehicleId: requiredText("请选择车辆", 1, "请选择车辆", 100, "车辆参数不对"),
 });
 
+// 搜索框里打的关键词：去掉首尾空格，太长截断，没填就是空串
+// 空串在 Repository 里会被当成"不搜索"，所以不用区分 undefined
+// 用 .catch 兜底：手改网址塞超长内容时截断，而不是抛错变成 500
+const searchText = (max = 50) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .catch("")
+    .transform((s) => s.slice(0, max));
+
 // 列表页的网址参数不可信（用户能随便改 ?status=hack&page=-5），一律兜底
 export const listOrdersQuerySchema = z.object({
   status: z
@@ -106,6 +117,8 @@ export const listOrdersQuerySchema = z.object({
       "cancelled",
     ])
     .catch("all"),
+  q: searchText(50),
+  customer: searchText(50),
   page: z.coerce.number().int().min(1).catch(1),
 });
 

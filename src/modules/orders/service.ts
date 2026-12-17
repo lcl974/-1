@@ -108,6 +108,8 @@ export async function listOrders(ctx: Ctx, query: ListOrdersQuery) {
     orgId: ctx.orgId,
     driverId: scopedDriverId(ctx),
     status: query.status,
+    q: query.q,
+    customer: query.customer,
     page: query.page,
   });
 }
