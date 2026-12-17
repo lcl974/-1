@@ -159,6 +159,39 @@ export default async function OrdersPage({
         )}
       </form>
 
+      {hasFilter && (
+        <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-slate-500">当前筛选：</span>
+          {query.q && (
+            <Link
+              className="rounded-full border border-slate-700 bg-slate-800/60 px-2.5 py-1 text-slate-200 hover:border-slate-500"
+              href={buildHref({ q: "" })}
+              title="点掉这个条件"
+            >
+              关键词「{query.q}」 ×
+            </Link>
+          )}
+          {query.customer && (
+            <Link
+              className="rounded-full border border-slate-700 bg-slate-800/60 px-2.5 py-1 text-slate-200 hover:border-slate-500"
+              href={buildHref({ customer: "" })}
+              title="点掉这个条件"
+            >
+              客户「{query.customer}」 ×
+            </Link>
+          )}
+          {query.status !== "all" && (
+            <Link
+              className="rounded-full border border-slate-700 bg-slate-800/60 px-2.5 py-1 text-slate-200 hover:border-slate-500"
+              href={buildHref({ status: "all" })}
+              title="点掉这个条件"
+            >
+              状态「{STATUS_LABEL[query.status]}」 ×
+            </Link>
+          )}
+        </div>
+      )}
+
       {items.length === 0 ? (
         <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-800">
           <div className="p-10 text-center text-sm text-slate-500">

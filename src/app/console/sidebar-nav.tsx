@@ -54,8 +54,11 @@ export function SidebarNav({
               { href: "/console/dashboard", label: "看板" },
               { href: "/console/dispatch", label: "派单" },
               { href: "/console/payouts", label: "司机账单" },
-              { href: "/console/developers", label: "开放接口" },
             ],
+          },
+          {
+            label: "系统",
+            items: [{ href: "/console/developers", label: "开放接口" }],
           },
         ]
       : []),
