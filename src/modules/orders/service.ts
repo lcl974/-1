@@ -7,6 +7,7 @@ import * as pricingService from "@/modules/pricing/service";
 import * as customerService from "@/modules/customer/service";
 import * as openApi from "@/modules/openapi/service";
 import * as notificationService from "@/modules/notification/service";
+import * as customerRouteService from "@/modules/customerroute/service";
 import {
   distanceBetweenCoords,
   recommendDrivers,
@@ -132,8 +133,24 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
   let amountCents: number | undefined =
     input.amountYuan === undefined ? undefined : Math.round(input.amountYuan * 100);
 
-  // 没填运费时，按「计费规则」自动估价：按重量 / 距离 / 固定价各算一遍，取推荐价
-  // （建单表单里可以不填运费，这里给个默认值；也可以手动填，手填的优先）
+  // 没填运费时自动估价（手填的运费优先，不会被覆盖）：
+  // 1) 先看「客户线路价」：选了客户档案、且起点/终点地址包含该客户某条线路的关键词 → 用线路价
+  // 2) 没有命中线路价 → 再按「计费规则」按重量 / 距离算推荐价
+  // 3) 客户自带门户口令 → 订单挂到该客户，门户里能看到
+  if (amountCents === undefined && customer.customerId) {
+    try {
+      const route = await customerRouteService.findMatchingRoute({
+        orgId: ctx.orgId,
+        customerId: customer.customerId,
+        originAddress: input.originAddress,
+        destAddress: input.destAddress,
+      });
+      if (route) amountCents = route.priceCents;
+    } catch {
+      // 线路价查不到不影响建单：继续按通用规则估价
+    }
+  }
+
   if (amountCents === undefined) {
     try {
       const distanceKm = distanceBetweenCoords(
@@ -171,6 +188,7 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
         amountCents,
         remark: input.remark,
         dueAt: input.dueAt ? new Date(input.dueAt + ":00+08:00") : undefined,
+        priority: input.priority ?? "normal",
         originLat: input.originLat,
         originLng: input.originLng,
         destLat: input.destLat,
@@ -191,12 +209,15 @@ export async function createOrder(ctx: Ctx, input: CreateOrderInput) {
 }
 
 export async function listOrders(ctx: Ctx, query: ListOrdersQuery) {
+  // 优先级筛选：all 不筛，其余按具体值筛
+  const priority = query.priority === "all" ? undefined : query.priority;
   return repo.listOrders({
     orgId: ctx.orgId,
     driverId: scopedDriverId(ctx),
     status: query.status,
     q: query.q ?? "",
     customer: query.customer ?? "",
+    priority,
     page: query.page,
   });
 }
@@ -525,6 +546,7 @@ export async function cancelOrders(ctx: Ctx, input: CancelOrdersInput) {
       orders,
       cancellableStatuses: [...CANCELLABLE_STATUSES],
       actorId: ctx.userId,
+      reason: input.reason,
     });
     // 站内通知：给调度们发一条「订单被取消」（操作人是调度的话也会收到，方便留痕）
     await notificationService.notifyRole(ctx.orgId, "dispatcher", {

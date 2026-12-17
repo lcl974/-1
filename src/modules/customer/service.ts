@@ -24,6 +24,11 @@ export function listCustomersForSelect(ctx: Ctx) {
   return repo.listCustomersForSelect(ctx.orgId);
 }
 
+// 别的模块（如线路价）要用客户档案时走这里，保证带了 orgId 过滤
+export function findCustomerById(ctx: Ctx, id: string) {
+  return repo.findCustomerById(ctx.orgId, id);
+}
+
 export async function createCustomer(ctx: Ctx, input: CreateCustomerInput) {
   assertCanManage(ctx);
   const exists = await repo.findCustomerByName(ctx.orgId, input.name);

@@ -34,6 +34,8 @@ model Organization {
   webhooks         Webhook[]
   contacts         Contact[]
   notifications    Notification[]
+  announcements    Announcement[]
+  customerRoutes   CustomerRoute[]
 }
 
 // 用户
@@ -56,6 +58,8 @@ model User {
   stockMovements   StockMovement[]   @relation("StockMovementActor")
   payouts          DriverPayout[]    @relation("DriverPayoutDriver")
   notifications    Notification[]
+  announcements    Announcement[]    @relation("AnnouncementPublisher")
+  announcementReads AnnouncementRead[]
 }
 
 // 登录会话：浏览器里那枚"已登录"的凭证对应的记录
@@ -133,6 +137,9 @@ model Order {
   deliveredAt   DateTime?
   // 要求送达时间（可选，建单时填）：超过这个时间还没送达，看板和详情页标「超时」
   dueAt         DateTime?
+  // 优先级（对标 IDTMS 的「优先级 / 加急」）：normal 普通，urgent 加急，high 特急
+  // 只影响标色和排序，不参与状态流转
+  priority      String    @default("normal") // normal | urgent | high
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -149,6 +156,7 @@ model Order {
   @@index([organizationId, createdAt])
   @@index([organizationId, driverId, status])
   @@index([organizationId, customerId])
+  @@index([organizationId, priority])
 }
 
 // 订单动态：建单、派单、每次状态流转都记一条，详情页按时间线显示
@@ -162,7 +170,7 @@ model OrderActivity {
   type       String // created | status_changed
   fromStatus String?
   toStatus   String?
-  note       String?
+  note       String? // 取消订单时的「取消原因」也记在这里（形如「取消原因：客户主动取消」）
 
   actorId String?
   actor   User?   @relation("OrderActivityActor", fields: [actorId], references: [id], onDelete: SetNull)
@@ -323,6 +331,7 @@ model Customer {
 
   contacts Contact[]
   orders   Order[]
+  routes   CustomerRoute[]
 
   @@unique([organizationId, name])
   @@index([organizationId])
@@ -411,4 +420,61 @@ model Notification {
 
   @@index([organizationId, userId, readAt])
   @@index([organizationId, createdAt])
+}
+
+// ===== 公告（对标 IDTMS 的 NOTICE / ANNOUNCEMENT）=====
+// 老板 / 调度发一条公告，全公司的人都能在「公告」页看到；谁读过记在 AnnouncementRead 里。
+model Announcement {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  title    String
+  body     String
+  pinned   Boolean  @default(false) // 置顶
+  // 发布时「谁读过」的快照：AnnouncementRead 里没有记录的人就是没读
+  authorId String?
+  author   User?    @relation("AnnouncementPublisher", fields: [authorId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  reads AnnouncementRead[]
+
+  @@index([organizationId, createdAt])
+}
+
+// 公告已读记录：一个人对一条公告只记一次
+model AnnouncementRead {
+  id             String       @id @default(cuid())
+  organizationId String
+  announcementId String
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  readAt         DateTime     @default(now())
+
+  @@unique([announcementId, userId])
+  @@index([organizationId, userId])
+}
+
+// ===== 客户线路价（对标 IDTMS 的线路价格 / 车型维度）=====
+// 给「某个客户的 起点→终点 线路」单独定一个运费；建单选了客户时优先用它，没有再落到通用计费规则。
+model CustomerRoute {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  customerId    String
+  customer      Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  originKeyword String // 起点关键词，起点地址包含它就算命中（如「安吉」「杭州」）
+  destKeyword   String // 终点关键词
+  priceCents    Int // 这条线路的建议运费（分）
+  note          String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([organizationId, customerId])
+  @@unique([organizationId, customerId, originKeyword, destKeyword])
 }

@@ -8,6 +8,7 @@ import {
   STATUS_LABEL,
   type OrderStatus,
 } from "@/modules/orders/state-machine";
+import { PRIORITY_LABEL } from "@/modules/orders/priority";
 import { OrdersTable } from "./orders-table";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +23,13 @@ const TABS: { value: StatusFilter; label: string }[] = [
 export default async function OrdersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; page?: string; q?: string; customer?: string }>;
+  searchParams: Promise<{
+    status?: string;
+    page?: string;
+    q?: string;
+    customer?: string;
+    priority?: string;
+  }>;
 }) {
   const user = await requireUser();
   const ctx = ctxFromUser(user);
@@ -34,6 +41,7 @@ export default async function OrdersPage({
     page: sp.page,
     q: sp.q,
     customer: sp.customer,
+    priority: sp.priority,
   });
 
   let page = query.page;
@@ -41,6 +49,7 @@ export default async function OrdersPage({
     status: query.status,
     q: query.q,
     customer: query.customer,
+    priority: query.priority,
     page,
   });
 
@@ -52,6 +61,7 @@ export default async function OrdersPage({
       status: query.status,
       q: query.q,
       customer: query.customer,
+      priority: query.priority,
       page,
     });
   }
@@ -61,23 +71,31 @@ export default async function OrdersPage({
 
   // 这个页面所有链接（页签 / 翻页 / 清空搜索）统一用这个函数拼网址：
   // 改一个条件时，其他条件自动保留，不会"点个页签搜索词就没了"
-  const buildHref = (patch: { status?: string; page?: number; q?: string; customer?: string }) => {
+  const buildHref = (patch: {
+    status?: string;
+    page?: number;
+    q?: string;
+    customer?: string;
+    priority?: string;
+  }) => {
     const merged = {
       status: patch.status ?? query.status,
       page: patch.page ?? 1,
       q: patch.q ?? query.q,
       customer: patch.customer ?? query.customer,
+      priority: patch.priority ?? query.priority,
     };
     const search = new URLSearchParams();
     if (merged.status !== "all") search.set("status", merged.status);
     if (merged.q) search.set("q", merged.q);
     if (merged.customer) search.set("customer", merged.customer);
+    if (merged.priority !== "all") search.set("priority", merged.priority);
     if (merged.page > 1) search.set("page", String(merged.page));
     const qs = search.toString();
     return qs ? `/console/orders?${qs}` : "/console/orders";
   };
 
-  const hasFilter = query.q !== "" || query.customer !== "";
+  const hasFilter = query.q !== "" || query.customer !== "" || query.priority !== "all";
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -142,6 +160,16 @@ export default async function OrdersPage({
           placeholder="按客户筛选（全名）"
           type="search"
         />
+        <select
+          className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm outline-none focus:border-indigo-500"
+          defaultValue={query.priority}
+          name="priority"
+        >
+          <option value="all">全部优先级</option>
+          <option value="high">特急</option>
+          <option value="urgent">加急</option>
+          <option value="normal">普通</option>
+        </select>
         <input name="status" type="hidden" value={query.status} />
         <button
           className="rounded-lg bg-slate-100 px-4 py-2 text-sm font-medium text-slate-950 transition hover:bg-white"
@@ -152,7 +180,7 @@ export default async function OrdersPage({
         {hasFilter && (
           <Link
             className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 transition hover:border-slate-500 hover:text-white"
-            href={buildHref({ q: "", customer: "" })}
+            href={buildHref({ q: "", customer: "", priority: "all" })}
           >
             清空筛选
           </Link>
@@ -187,6 +215,15 @@ export default async function OrdersPage({
               title="点掉这个条件"
             >
               状态「{STATUS_LABEL[query.status]}」 ×
+            </Link>
+          )}
+          {query.priority !== "all" && (
+            <Link
+              className="rounded-full border border-slate-700 bg-slate-800/60 px-2.5 py-1 text-slate-200 hover:border-slate-500"
+              href={buildHref({ priority: "all" })}
+              title="点掉这个条件"
+            >
+              优先级「{PRIORITY_LABEL[query.priority]}」 ×
             </Link>
           )}
         </div>
@@ -227,6 +264,7 @@ export default async function OrdersPage({
             amountCents: o.amountCents,
             status: o.status,
             paymentStatus: o.paymentStatus,
+            priority: o.priority,
             createdAt: o.createdAt,
           }))}
         />

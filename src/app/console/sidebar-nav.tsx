@@ -16,11 +16,13 @@ export function SidebarNav({
   showDispatch,
   showDriverApp = false,
   unreadCount = 0,
+  announcementUnread = 0,
 }: {
   showFleet: boolean;
   showDispatch: boolean;
   showDriverApp?: boolean;
   unreadCount?: number;
+  announcementUnread?: number;
 }) {
   const pathname = usePathname();
 
@@ -32,6 +34,11 @@ export function SidebarNav({
         {
           href: "/console/notifications",
           label: unreadCount > 0 ? `消息（${unreadCount}）` : "消息",
+        },
+        {
+          href: "/console/announcements",
+          label:
+            announcementUnread > 0 ? `公告（${announcementUnread}）` : "公告",
         },
       ],
     },

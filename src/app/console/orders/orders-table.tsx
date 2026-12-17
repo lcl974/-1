@@ -6,6 +6,8 @@ import { formatDateTime, formatMoney } from "@/lib/format";
 import { cancelOrdersAction, type CancelActionState } from "@/modules/orders/actions";
 import { CANCELLABLE_STATUSES } from "@/modules/orders/state-machine";
 import { StatusBadge } from "@/modules/orders/ui/status-badge";
+import { PriorityBadge } from "@/modules/orders/ui/priority-badge";
+import { CANCEL_REASONS } from "@/modules/orders/schema";
 
 export type OrderRow = {
   id: string;
@@ -17,6 +19,7 @@ export type OrderRow = {
   amountCents: number | null;
   status: string;
   paymentStatus: string;
+  priority: string;
   createdAt: Date;
 };
 
@@ -32,6 +35,7 @@ export function OrdersTable({
   canManage: boolean;
 }) {
   const [selected, setSelected] = useState<string[]>([]);
+  const [reason, setReason] = useState("");
   const [state, setState] = useState<CancelActionState>(null);
   const [pending, startTransition] = useTransition();
 
@@ -49,9 +53,13 @@ export function OrdersTable({
     event.preventDefault();
     const formData = new FormData();
     for (const id of selected) formData.append("orderIds", id);
+    if (reason) formData.append("reason", reason);
     startTransition(async () => {
       const result = await cancelOrdersAction(state, formData);
-      if (result && "ok" in result) setSelected([]);
+      if (result && "ok" in result) {
+        setSelected([]);
+        setReason("");
+      }
       setState(result);
     });
   };
@@ -82,13 +90,28 @@ export function OrdersTable({
               </span>
             )}
           </div>
-          <button
-            className="rounded-lg bg-red-500/10 px-3 py-1.5 text-xs font-medium text-red-300 transition hover:bg-red-500/20 disabled:opacity-50"
-            disabled={pending}
-            type="submit"
-          >
-            {pending ? "正在取消…" : `取消选中订单（${selected.length} 单）`}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="取消原因"
+              className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs outline-none focus:border-indigo-500"
+              onChange={(e) => setReason(e.target.value)}
+              value={reason}
+            >
+              <option value="">取消原因（选填）</option>
+              {CANCEL_REASONS.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+            <button
+              className="rounded-lg bg-red-500/10 px-3 py-1.5 text-xs font-medium text-red-300 transition hover:bg-red-500/20 disabled:opacity-50"
+              disabled={pending}
+              type="submit"
+            >
+              {pending ? "正在取消…" : `取消选中订单（${selected.length} 单）`}
+            </button>
+          </div>
         </div>
       )}
 
@@ -133,8 +156,9 @@ export function OrdersTable({
                     >
                       {o.orderNo}
                     </Link>
-                    <span className="mt-0.5 block truncate text-[11px] text-slate-500">
+                    <span className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-slate-500">
                       {formatDateTime(o.createdAt)}
+                      <PriorityBadge priority={o.priority} />
                     </span>
                   </td>
                   <td className="truncate px-2 py-2.5" title={o.customerName}>

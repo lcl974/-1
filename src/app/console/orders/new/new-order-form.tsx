@@ -114,6 +114,17 @@ export function NewOrderForm({
           placeholder=""
           type="datetime-local"
         />
+        <label className="block">
+          <span className="mb-1.5 block text-xs text-slate-400">优先级（选填）</span>
+          <select className={inputClass} defaultValue="normal" name="priority">
+            <option value="normal">普通</option>
+            <option value="urgent">加急（列表排前面，橙色标记）</option>
+            <option value="high">特急（最优先，红色标记）</option>
+          </select>
+          <span className="mt-1 block text-[11px] text-slate-600">
+            加急 / 特急的订单在列表里自动排到最前面
+          </span>
+        </label>
         <Field
           hint="选填，调度看板用来在地图上定位起点"
           inputMode="decimal"

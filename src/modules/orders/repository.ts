@@ -17,6 +17,8 @@ export async function listOrders(params: {
   q?: string;
   // 客户名精确筛选（"按客户看"）；空串 = 不筛
   customer?: string;
+  // 优先级精确筛选（normal / urgent / high）；undefined = 不筛
+  priority?: "normal" | "urgent" | "high";
   page: number;
 }) {
   const q = params.q?.trim() ?? "";
@@ -27,6 +29,7 @@ export async function listOrders(params: {
     ...(params.driverId ? { driverId: params.driverId } : {}),
     ...(params.status === "all" ? {} : { status: params.status }),
     ...(customer ? { customerName: customer } : {}),
+    ...(params.priority ? { priority: params.priority } : {}),
     ...(q
       ? {
           OR: [
@@ -38,11 +41,12 @@ export async function listOrders(params: {
       : {}),
   };
 
-  // 事务数组：同时查"这一页的数据"和"一共多少条"
+  // 排序：特急 / 加急的排前面（按 priority 字符串 desc：urgent > normal、high > urgent），
+  // 同优先级再按创建时间从新到旧。对标 IDTMS：加急单先派。
   const [items, total] = await db.$transaction([
     db.order.findMany({
       where,
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ priority: "desc" }, { createdAt: "desc" }],
       skip: (params.page - 1) * ORDER_PAGE_SIZE,
       take: ORDER_PAGE_SIZE, // 必须分页，不能一次把整张表拉出来
       include: {
@@ -105,6 +109,7 @@ export type CreateOrderData = {
   amountCents?: number;
   remark?: string;
   dueAt?: Date;
+  priority?: string;
   originLat?: number;
   originLng?: number;
   destLat?: number;
@@ -129,6 +134,7 @@ export async function createOrderWithActivity(data: CreateOrderData) {
         amountCents: data.amountCents,
         remark: data.remark,
         dueAt: data.dueAt,
+        priority: data.priority ?? "normal",
         originLat: data.originLat,
         originLng: data.originLng,
         destLat: data.destLat,
@@ -506,6 +512,8 @@ export async function cancelOrdersBatch(params: {
   orders: { id: string; status: string }[]; // 提交前查到的每单旧状态，用来把 fromStatus 写进各自动态
   cancellableStatuses: string[];
   actorId: string;
+  // 取消原因（对标 IDTMS 的取消原因）：写进每一单的动态备注里，不改变订单字段
+  reason?: string;
 }) {
   return db.$transaction(async (tx) => {
     const updated = await tx.order.updateMany({
@@ -530,6 +538,7 @@ export async function cancelOrdersBatch(params: {
         type: "status_changed",
         fromStatus: statusById.get(orderId) ?? null,
         toStatus: "cancelled",
+        note: params.reason ? `取消原因：${params.reason}` : null,
         actorId: params.actorId,
       })),
     });

@@ -46,6 +46,7 @@ export async function createOrderAction(
     destAddress: formData.get("destAddress"),
     amountYuan: formData.get("amountYuan"),
     remark: formData.get("remark"),
+    priority: formData.get("priority"),
     dueAt: formData.get("dueAt"),
     originLat: formData.get("originLat"),
     originLng: formData.get("originLng"),
@@ -118,6 +119,7 @@ export async function cancelOrdersAction(
 
   const parsed = cancelOrdersSchema.safeParse({
     orderIds: formData.getAll("orderIds"),
+    reason: formData.get("reason"),
   });
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "请检查勾选的订单" };

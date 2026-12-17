@@ -17,11 +17,11 @@ export default async function DriverPage() {
   const ctx = ctxFromUser(user);
   // 司机单量不大：按状态各取第 1 页（每页 20），够司机用
   const [assigned, inTransit, loaded, arriving, delivered] = await Promise.all([
-    listOrders(ctx, { status: "assigned", page: 1 }),
-    listOrders(ctx, { status: "in_transit", page: 1 }),
-    listOrders(ctx, { status: "loaded", page: 1 }),
-    listOrders(ctx, { status: "arriving", page: 1 }),
-    listOrders(ctx, { status: "delivered", page: 1 }),
+    listOrders(ctx, { status: "assigned", priority: "all", page: 1 }),
+    listOrders(ctx, { status: "in_transit", priority: "all", page: 1 }),
+    listOrders(ctx, { status: "loaded", priority: "all", page: 1 }),
+    listOrders(ctx, { status: "arriving", priority: "all", page: 1 }),
+    listOrders(ctx, { status: "delivered", priority: "all", page: 1 }),
   ]);
 
   const toCard = (

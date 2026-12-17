@@ -81,6 +81,11 @@ export const createOrderSchema = z.object({
       .optional(),
   ),
   remark: optionalText(200, "备注最多 200 字"),
+  // 优先级（对标 IDTMS 的「优先级 / 加急」）：选填，不填默认普通
+  priority: z.preprocess(
+    (v) => (v == null || v === "" ? undefined : v),
+    z.enum(["normal", "urgent", "high"], { error: "优先级只能是普通 / 加急 / 特急" }).optional(),
+  ),
   // 要求送达时间（选填）：<input type="datetime-local"> 传 `YYYY-MM-DDTHH:mm`，按北京时间理解
   dueAt: z.preprocess(
     emptyToUndefined,
@@ -136,6 +141,15 @@ const searchText = (max = 50) =>
 
 // 批量取消（订单列表页）：勾选多单一起取消，状态可以是待处理 / 已派单 / 运输中
 // 同一批里允许混着不同状态（都能取消），但"这单是不是本公司的、能不能取消"由 Service 再查
+// 取消原因（对标 IDTMS 的取消原因）：选填，会写进订单动态
+export const CANCEL_REASONS = [
+  "客户主动取消",
+  "运输需求变更",
+  "车辆 / 运力不足",
+  "价格未谈拢",
+  "其他原因",
+] as const;
+
 export const cancelOrdersSchema = z.object({
   orderIds: z.preprocess(
     (v) => {
@@ -148,6 +162,10 @@ export const cancelOrdersSchema = z.object({
       .array(z.string().max(100, "订单编号太长了"))
       .min(1, "请先勾选要取消的订单")
       .max(50, "一次最多取消 50 单"),
+  ),
+  reason: z.preprocess(
+    (v) => (v == null || v === "" ? undefined : v),
+    z.enum(CANCEL_REASONS, { error: "取消原因不对" }).optional(),
   ),
 });
 
@@ -167,8 +185,13 @@ export const listOrdersQuerySchema = z.object({
     .catch("all"),
   q: searchText(50).optional(),
   customer: searchText(50).optional(),
+  // 优先级筛选：all = 不筛
+  priority: z.enum(["all", "normal", "urgent", "high"]).catch("all"),
   page: z.coerce.number().int().min(1).catch(1),
 });
+
+// 取消原因：列表页的「取消选中订单」旁边选，也会写进订单动态
+export type CancelReason = (typeof CANCEL_REASONS)[number];
 
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type ChangeStatusInput = z.infer<typeof changeStatusSchema>;

@@ -22,12 +22,20 @@ export default async function PricingPage() {
           {rules.length} 条规则，其中 {activeCount} 条启用 · 只显示 {user.organization.name}{" "}
           自己的规则
         </p>
-        <Link
-          className="mt-3 inline-block rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:border-slate-500 hover:text-white"
-          href="/console/pricing/statement"
-        >
-          查看对账单 →
-        </Link>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Link
+            className="inline-block rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:border-slate-500 hover:text-white"
+            href="/console/pricing/statement"
+          >
+            查看对账单 →
+          </Link>
+          <Link
+            className="inline-block rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:border-slate-500 hover:text-white"
+            href="/console/pricing/routes"
+          >
+            客户线路价 →
+          </Link>
+        </div>
       </div>
 
       <div className="mt-6 grid items-start gap-4 lg:grid-cols-2">

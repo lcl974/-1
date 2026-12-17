@@ -15,6 +15,8 @@ import {
   transitionLabel,
 } from "@/modules/orders/state-machine";
 import { StatusBadge } from "@/modules/orders/ui/status-badge";
+import { PriorityBadge } from "@/modules/orders/ui/priority-badge";
+import { PRIORITY_LABEL, isOrderPriority } from "@/modules/orders/priority";
 import { PaymentToggle } from "./payment-toggle";
 import { StatusActions } from "./status-actions";
 
@@ -108,6 +110,7 @@ export default async function OrderDetailPage({
               超时未送达
             </span>
           )}
+          <PriorityBadge priority={order.priority} />
           <StatusBadge status={order.status} />
         </div>
       </div>
@@ -125,6 +128,15 @@ export default async function OrderDetailPage({
           <Info label="起点" value={order.originAddress} />
           <Info label="终点" value={order.destAddress} />
           <Info label="运费" value={formatMoney(order.amountCents)} />
+          <Info
+            label="优先级"
+            value={
+              <span className="inline-flex items-center gap-2">
+                {isOrderPriority(order.priority) ? PRIORITY_LABEL[order.priority] : order.priority}
+                <PriorityBadge priority={order.priority} />
+              </span>
+            }
+          />
           <Info
             label="要求送达时间"
             value={

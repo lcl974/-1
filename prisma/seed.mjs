@@ -97,6 +97,7 @@ async function main() {
     },
     {
       orderNo: "YC-20261217-0002",
+      priority: "urgent",
       originLat: 30.63,
       originLng: 119.685,
       destLat: 30.558,
@@ -464,6 +465,48 @@ async function main() {
     });
   }
   console.log("示例计费规则已就绪：" + demoRules.length + " 条");
+  // 对标 IDTMS：公告（公告页 + 站内消息）
+  const noticeTitle = "欢迎使用运策：公告功能已上线";
+  const existingNotice = await prisma.announcement.findFirst({
+    where: { organizationId: org.id, title: noticeTitle },
+  });
+  if (!existingNotice) {
+    await prisma.announcement.create({
+      data: {
+        organizationId: org.id,
+        title: noticeTitle,
+        body:
+          "以后公司的重要通知（送货时效调整、节假日安排、新规则）都会发在这里。\n" +
+          "发布公告后，全公司每个人都会在「消息」里收到一条提醒，点开就能看。",
+        pinned: true,
+        authorId: owner.id,
+      },
+    });
+  }
+  console.log("示例公告已就绪：1 条（置顶）");
+
+  // 对标 IDTMS：客户线路价（给「安吉商贸集团」两条示例线路）
+  const routeCustomer = portalCustomer;
+  const demoRoutes = [
+    { originKeyword: "安吉", destKeyword: "杭州", priceCents: 22000, note: "县城到杭州城区，含卸货" },
+    { originKeyword: "安吉", destKeyword: "上海", priceCents: 38000, note: "县城到上海，走高速" },
+  ];
+  for (const r of demoRoutes) {
+    await prisma.customerRoute.upsert({
+      where: {
+        organizationId_customerId_originKeyword_destKeyword: {
+          organizationId: org.id,
+          customerId: routeCustomer.id,
+          originKeyword: r.originKeyword,
+          destKeyword: r.destKeyword,
+        },
+      },
+      update: { priceCents: r.priceCents, note: r.note },
+      create: { organizationId: org.id, customerId: routeCustomer.id, ...r },
+    });
+  }
+  console.log("示例客户线路价已就绪：" + demoRoutes.length + " 条（安吉商贸集团）");
+
   console.log("示例客户已就绪：" + demoOrders.length + " 家 + 安吉商贸集团（已开通下单门户）");
 }
 

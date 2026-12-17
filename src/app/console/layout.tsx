@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/modules/iam/current-user";
 import { canManageFleet } from "@/modules/fleet/service";
 import { canManageOrders } from "@/modules/orders/service";
 import { countMyUnread } from "@/modules/notification/service";
+import { countUnread as countUnreadAnnouncements } from "@/modules/announcement/service";
 import { ctxFromUser } from "@/lib/ctx";
 import { SidebarNav } from "./sidebar-nav";
 
@@ -22,7 +23,11 @@ export default async function ConsoleLayout({
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  const unread = await countMyUnread(ctxFromUser(user)).catch(() => 0);
+  const ctx = ctxFromUser(user);
+  const [unread, announcementUnread] = await Promise.all([
+    countMyUnread(ctx).catch(() => 0),
+    countUnreadAnnouncements(ctx).catch(() => 0),
+  ]);
 
   return (
     <div className="flex min-h-screen">
@@ -41,6 +46,7 @@ export default async function ConsoleLayout({
           showDispatch={canManageOrders(user.role)}
           showDriverApp={user.role === "driver"}
           unreadCount={unread}
+          announcementUnread={announcementUnread}
         />
 
         <div className="mt-auto space-y-3 border-t border-slate-800 pt-4">
