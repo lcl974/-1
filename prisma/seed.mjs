@@ -322,6 +322,63 @@ async function main() {
     }
   }
 
+  // 仓储演示数据（阶段 5）：一个仓库 + 两种货物 + 几条流水；每次 seed 恢复成演示状态
+  const demoWarehouse = await prisma.warehouse.upsert({
+    where: { organizationId_name: { organizationId: org.id, name: "安吉中心仓" } },
+    update: { address: "安吉县经济开发区物流园 3 号库", isActive: true },
+    create: {
+      organizationId: org.id,
+      name: "安吉中心仓",
+      address: "安吉县经济开发区物流园 3 号库",
+    },
+  });
+  const demoItems = [
+    { sku: "YL-001", name: "瓶装饮料", unit: "箱", quantity: 60 },
+    { sku: "WJ-002", name: "五金配件", unit: "箱", quantity: 20 },
+  ];
+  for (const it of demoItems) {
+    await prisma.inventoryItem.upsert({
+      where: {
+        organizationId_warehouseId_sku: {
+          organizationId: org.id,
+          warehouseId: demoWarehouse.id,
+          sku: it.sku,
+        },
+      },
+      update: { name: it.name, unit: it.unit, quantity: it.quantity },
+      create: {
+        organizationId: org.id,
+        warehouseId: demoWarehouse.id,
+        sku: it.sku,
+        name: it.name,
+        unit: it.unit,
+        quantity: it.quantity,
+      },
+    });
+  }
+  // 流水：只有一条「采购入库」示例，避免每次 seed 重复堆流水；已有同原因的就跳过
+  const demoItem = await prisma.inventoryItem.findFirst({
+    where: { organizationId: org.id, warehouseId: demoWarehouse.id, sku: "YL-001" },
+  });
+  if (demoItem) {
+    const hasIn = await prisma.stockMovement.findFirst({
+      where: { organizationId: org.id, itemId: demoItem.id, reason: "采购到货" },
+    });
+    if (!hasIn) {
+      await prisma.stockMovement.create({
+        data: {
+          organizationId: org.id,
+          itemId: demoItem.id,
+          warehouseId: demoWarehouse.id,
+          type: "in",
+          quantity: 60,
+          reason: "采购到货",
+          actorId: owner.id,
+        },
+      });
+    }
+  }
+
   console.log("示例账号已就绪（密码都是 demo1234）：");
   for (const p of people) console.log(" -", p.email, "→", p.role);
   console.log("示例车辆已就绪：" + vehicleSpecs.length + " 辆");
@@ -330,6 +387,7 @@ async function main() {
       demoOrders.length +
       " 单（待处理 2 单，已派单/运输中/已送达/已取消各 1 单）",
   );
+  console.log("示例仓库已就绪：1 个仓库 · " + demoItems.length + " 种货物");
 }
 
 main()

@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import type { OrderStatus } from "./state-machine";
 
@@ -172,6 +173,11 @@ export async function applyStatusChange(params: {
 
     if (updated.count === 0) return null;
 
+    // 送达时自动扣库存：按订单的货物名去库存表里找匹配的货，找到就扣（扣不动就不扣，送达不被库存挡住）
+    if (params.toStatus === "delivered") {
+      await deductInventoryForOrder(tx, params.orgId, params.orderId, params.actorId);
+    }
+
     await tx.orderActivity.create({
       data: {
         organizationId: params.orgId,
@@ -319,12 +325,118 @@ export async function countOrdersByStatus(params: { orgId: string; driverId?: st
 export async function findOrdersForCancel(params: { orgId: string; ids: string[] }) {
   return db.order.findMany({
     where: { organizationId: params.orgId, id: { in: params.ids } },
-    select: { id: true, status: true },
+    select: { id: true, status: true, cargoName: true },
   });
+}
+
+// 取消时要把这一单扣过的库存还回去：先在库存表里找「关联订单 = 这一单」的出库流水，
+// 再按货物累加回来（同一单可能出过多种货 / 多次出库）。
+// 返回每个货物要还多少（itemId → 数量），没有出过库的就是空 Map。
+export async function findStockToRestore(params: { orgId: string; orderIds: string[] }) {
+  const rows = await db.stockMovement.findMany({
+    where: {
+      organizationId: params.orgId,
+      orderId: { in: params.orderIds },
+      type: "out",
+    },
+    select: { itemId: true, quantity: true, orderId: true },
+  });
+  const byOrder = new Map<string, Map<string, number>>();
+  for (const r of rows) {
+    if (!r.orderId) continue;
+    const m = byOrder.get(r.orderId) ?? new Map<string, number>();
+    m.set(r.itemId, (m.get(r.itemId) ?? 0) + r.quantity);
+    byOrder.set(r.orderId, m);
+  }
+  // 同一单同一货物的流水可能有多条（quantity 都是负数），取绝对值后的合计
+  for (const m of byOrder.values()) {
+    for (const [itemId, q] of m) m.set(itemId, -q);
+  }
+  return byOrder;
 }
 
 // 在事务里抛出它 → 整批回滚（这一批一单都不改），Service 再翻译成中文提示
 export class CancelConflictError extends Error {}
+
+// 送达时扣库存（内部用，必须传事务 tx）：
+// 订单里只有货物文字（如「瓶装饮料 20 箱」），没有 SKU 字段。这里按名字里的数字找匹配的库存条目：
+// 货物名和库存名互相包含就算匹配，取名字里第一个数字当数量，库存够才扣。
+// 匹配不到、没数字、库存不够：都不报错、不扣 —— 「送达」是业务事实，不能被库存表卡住，
+// 库存不够的情况留给调度在仓储页手动调整。
+async function deductInventoryForOrder(
+  tx: Prisma.TransactionClient,
+  orgId: string,
+  orderId: string,
+  actorId: string,
+) {
+  const order = await tx.order.findFirst({
+    where: { id: orderId, organizationId: orgId },
+    select: { cargoName: true },
+  });
+  if (!order) return;
+
+  // 数量：优先取「数字 + 单位」里那个数字（「瓶装水 550ml 20 箱」→ 20 而不是 550）；
+  // 没有能对上的单位就退回 cargoName 里的第一个数字。单位表来自库存条目的 unit。
+  const items = await tx.inventoryItem.findMany({
+    where: { organizationId: orgId },
+  });
+  const unitSet = new Set(items.map((i) => i.unit).filter(Boolean));
+  let qty: number | null = null;
+  for (const m of order.cargoName.matchAll(/(\d+)\s*([^\d\s]+)/g)) {
+    const n = Number.parseInt(m[1]!, 10);
+    const tail = m[2]!;
+    // 把「20箱」拆成数字 20 + 单位「箱」；单位的判断看整段里的非数字部分
+    const unit = tail.replace(/\d.*$/, "");
+    if (unitSet.has(unit) && n > 0) {
+      qty = n;
+      break;
+    }
+  }
+  if (qty == null) {
+    const m = order.cargoName.match(/\d+/);
+    qty = m ? Number.parseInt(m[0], 10) : null;
+  }
+  if (!qty || qty <= 0) return;
+
+  const enough = items.filter((i) => i.quantity >= qty);
+  // 匹配顺序：① 货物名/库存名互相包含；② 单位一致 + 名称前两个字一致；③ 名称前两个字一致
+  let hit = enough.find(
+    (i) => order.cargoName.includes(i.name) || i.name.includes(order.cargoName),
+  );
+  if (!hit) {
+    const rest = order.cargoName.replace(/\d+\s*/, "").trim();
+    hit = enough.find(
+      (i) =>
+        i.unit.length > 0 &&
+        (order.cargoName.includes(i.unit) || rest.startsWith(i.unit)) &&
+        i.name.slice(0, 2) === rest.slice(0, 2),
+    );
+  }
+  if (!hit) {
+    const head = order.cargoName.replace(/\d+\s*/, "").trim().slice(0, 2);
+    if (head.length >= 2) hit = enough.find((i) => i.name.startsWith(head));
+  }
+  if (!hit) return;
+
+  const updated = await tx.inventoryItem.updateMany({
+    where: { id: hit.id, organizationId: orgId, quantity: { gte: qty } },
+    data: { quantity: { decrement: qty } },
+  });
+  if (updated.count === 0) return;
+
+  await tx.stockMovement.create({
+    data: {
+      organizationId: orgId,
+      itemId: hit.id,
+      warehouseId: hit.warehouseId,
+      type: "out",
+      quantity: -qty,
+      reason: "订单送达自动扣减",
+      orderId,
+      actorId,
+    },
+  });
+}
 
 // 批量取消：一批订单在同一事务里一起改成 cancelled，各记一条动态。
 // 只要有一单在提交前刚被别人改过（状态不在"可取消"的旧状态里、改到的条数对不上），整批回滚。
@@ -361,6 +473,46 @@ export async function cancelOrdersBatch(params: {
         actorId: params.actorId,
       })),
     });
+
+    // 回补库存：这一单之前出库扣过的货，取消时按原数加回来（同一事务里一起成功 / 失败）
+    const outRows = await tx.stockMovement.findMany({
+      where: {
+        organizationId: params.orgId,
+        orderId: { in: params.orderIds },
+        type: "out",
+      },
+      select: { itemId: true, quantity: true, orderId: true },
+    });
+    // 按「订单 + 货物」合并：同一单同一货物可能分几次出库，每条 quantity 是负数，取反后相加
+    const restore = new Map<string, { orderId: string; itemId: string; qty: number }>();
+    for (const r of outRows) {
+      if (!r.orderId) continue;
+      const key = r.orderId + "|" + r.itemId;
+      const cur = restore.get(key) ?? { orderId: r.orderId, itemId: r.itemId, qty: 0 };
+      cur.qty += -r.quantity;
+      restore.set(key, cur);
+    }
+    for (const { orderId, itemId, qty } of restore.values()) {
+      if (qty <= 0) continue;
+      await tx.inventoryItem.updateMany({
+        where: { id: itemId, organizationId: params.orgId },
+        data: { quantity: { increment: qty } },
+      });
+      const item = await tx.inventoryItem.findUnique({ where: { id: itemId } });
+      if (!item) continue;
+      await tx.stockMovement.create({
+        data: {
+          organizationId: params.orgId,
+          itemId,
+          warehouseId: item.warehouseId,
+          type: "adjust", // 流水上能看到「取消订单回补」
+          quantity: qty,
+          reason: "取消订单回补库存",
+          orderId,
+          actorId: params.actorId,
+        },
+      });
+    }
 
     return { count: updated.count };
   });

@@ -29,6 +29,7 @@ export function SidebarNav({
       items: [
         { href: "/console/orders", label: "订单" },
         ...(showFleet ? [{ href: "/console/fleet", label: "车队" }] : []),
+        ...(showDispatch ? [{ href: "/console/warehouse", label: "仓储" }] : []),
       ],
     },
     ...(showDispatch
@@ -75,7 +76,6 @@ export function SidebarNav({
           })}
         </div>
       ))}
-      <span className="block rounded-lg px-3 py-2 text-slate-600">仓储（下一步）</span>
     </nav>
   );
 }
