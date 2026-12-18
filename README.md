@@ -57,6 +57,8 @@
 | [docs/09-订单模块.md](docs/09-订单模块.md) | 订单模块分层（Page→Action→Service→Repository）、状态机、权限、多租户隔离实践 |
 | [docs/10-派单与车队.md](docs/10-派单与车队.md) | 车辆 / 司机管理、派单页多选批量派单 / 改派链路（事务全成 / 全败）、5 态状态机 V2、司机数据范围 |
 | [docs/11-对标Fleetbase路线.md](docs/11-对标Fleetbase路线.md) | Fleetbase 产品地图对照、我们走到哪、下一步补齐顺序（追踪 / 仓储 / 结算 / 客户端 / 开放能力 / 上线） |
+| [docs/12-客户与开放接口.md](docs/12-客户与开放接口.md) | 客户主数据、联系人、下单门户、API Key、Webhook、REST API 的阶段 7 讲义 |
+| [docs/13-IDTMS融合评估.md](docs/13-IDTMS融合评估.md) | 公司 ID-TMS 前端反推报告的融合评估：三种融合路线、功能/数据模型对照、分阶段建议、明确不做什么 |
 | [HANDOFF.md](HANDOFF.md) | **交接文档**：给另一个 AI / 未来的自己——现状、怎么跑、规则、关键文件、踩过的坑、待办 |
 
 ---
