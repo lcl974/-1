@@ -43,10 +43,10 @@ export function markAllRead(orgId: string, userId: string) {
   });
 }
 
-// 同一家公司里某个角色的所有用户（通知调度 / 老板们用）
+// 同一家机构里某个角色的所有成员（通知调度 / 老板们用）
 export function listUsersByRole(orgId: string, role: string) {
   return db.user.findMany({
-    where: { organizationId: orgId, role },
+    where: { memberships: { some: { organizationId: orgId, role } } },
     select: { id: true },
   });
 }

@@ -24,11 +24,21 @@ export default async function DriverLayout({
             </span>
             <span className="text-sm font-semibold">运策司机端</span>
           </Link>
-          <form action={logoutAction}>
-            <button className="rounded-lg border border-slate-700 px-2.5 py-1 text-xs text-slate-300 hover:border-slate-500 hover:text-white">
-              退出
-            </button>
-          </form>
+          <div className="flex items-center gap-2">
+            {user.memberships.length > 1 && (
+              <Link
+                className="rounded-lg border border-slate-700 px-2.5 py-1 text-xs text-slate-300 hover:border-slate-500 hover:text-white"
+                href="/console"
+              >
+                切换机构
+              </Link>
+            )}
+            <form action={logoutAction}>
+              <button className="rounded-lg border border-slate-700 px-2.5 py-1 text-xs text-slate-300 hover:border-slate-500 hover:text-white">
+                退出
+              </button>
+            </form>
+          </div>
         </div>
       </header>
       <main className="mx-auto max-w-md px-4 py-4 pb-16">{children}</main>

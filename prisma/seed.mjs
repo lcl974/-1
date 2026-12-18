@@ -17,10 +17,17 @@ function hashPassword(password) {
 }
 
 async function main() {
+  // 集团：示例物流集团下面挂两家机构（总公司 + 安吉分公司），用来演示「集团 + 多机构切换」
+  const group = await prisma.group.upsert({
+    where: { slug: "demo-group" },
+    update: { name: "示例物流集团" },
+    create: { name: "示例物流集团", slug: "demo-group" },
+  });
+
   const org = await prisma.organization.upsert({
     where: { slug: "demo-logistics" },
-    update: {},
-    create: { name: "示例物流有限公司", slug: "demo-logistics" },
+    update: { name: "示例物流有限公司", groupId: group.id },
+    create: { name: "示例物流有限公司", slug: "demo-logistics", groupId: group.id },
   });
 
   const people = [
@@ -31,16 +38,59 @@ async function main() {
 
   for (const p of people) {
     const passwordHash = hashPassword(DEMO_PASSWORD);
-    await prisma.user.upsert({
+    const saved = await prisma.user.upsert({
       where: { email: p.email },
       update: { name: p.name, organizationId: org.id, role: p.role, passwordHash },
       create: { ...p, organizationId: org.id, passwordHash },
+    });
+    // 权限来源是 Membership：在示例物流有限公司里，他们分别是老板 / 调度 / 司机
+    await prisma.membership.upsert({
+      where: { userId_organizationId: { userId: saved.id, organizationId: org.id } },
+      update: { role: p.role },
+      create: { userId: saved.id, organizationId: org.id, role: p.role },
     });
   }
 
   const owner = await prisma.user.findUnique({ where: { email: "anji@demo.com" } });
   const dispatcher = await prisma.user.findUnique({ where: { email: "zhang@demo.com" } });
   const driverLi = await prisma.user.findUnique({ where: { email: "li@demo.com" } });
+
+  // 第二家机构：挂在同一集团下，数据与总公司完全隔离，用来演示切换机构
+  const branch = await prisma.organization.upsert({
+    where: { slug: "demo-logistics-anji" },
+    update: { name: "示例物流·安吉分公司", groupId: group.id },
+    create: { name: "示例物流·安吉分公司", slug: "demo-logistics-anji", groupId: group.id },
+  });
+
+  // 安吉在总公司是老板、在分公司是调度：同一个账号在不同机构角色不同
+  await prisma.membership.upsert({
+    where: { userId_organizationId: { userId: owner.id, organizationId: branch.id } },
+    update: { role: "dispatcher" },
+    create: { userId: owner.id, organizationId: branch.id, role: "dispatcher" },
+  });
+
+  // 分公司自己的司机：王师傅（密码也是 demo1234）
+  const branchDriver = await prisma.user.upsert({
+    where: { email: "wang@demo.com" },
+    update: {
+      name: "王师傅",
+      organizationId: branch.id,
+      role: "driver",
+      passwordHash: hashPassword(DEMO_PASSWORD),
+    },
+    create: {
+      name: "王师傅",
+      email: "wang@demo.com",
+      passwordHash: hashPassword(DEMO_PASSWORD),
+      organizationId: branch.id,
+      role: "driver",
+    },
+  });
+  await prisma.membership.upsert({
+    where: { userId_organizationId: { userId: branchDriver.id, organizationId: branch.id } },
+    update: { role: "driver" },
+    create: { userId: branchDriver.id, organizationId: branch.id, role: "driver" },
+  });
 
   // 示例车辆（同一家公司里车牌号唯一）
   const vehicleSpecs = [
@@ -326,6 +376,106 @@ async function main() {
     }
   }
 
+  // ===== 安吉分公司的示例数据（与总公司完全隔离，用来演示切换机构） =====
+  const branchTruck = await prisma.vehicle.upsert({
+    where: { organizationId_plateNo: { organizationId: branch.id, plateNo: "浙E9A001" } },
+    update: { vehicleType: "厢式货车", capacityKg: 4500, isActive: true },
+    create: {
+      organizationId: branch.id,
+      plateNo: "浙E9A001",
+      vehicleType: "厢式货车",
+      capacityKg: 4500,
+    },
+  });
+  const branchOrders = [
+    {
+      orderNo: "YC-20261218-1001",
+      priority: "urgent",
+      status: "created",
+      customerName: "竹乡竹制品厂",
+      customerPhone: "13300001001",
+      cargoName: "竹制家具 12 件",
+      cargoWeightKg: 600,
+      originAddress: "安吉县天荒坪镇竹制品厂",
+      destAddress: "安吉县递铺街道家具城",
+      amountCents: 45000,
+      remark: "分公司示例单：待派单",
+      driverId: null,
+      vehicleId: null,
+      timeline: [
+        {
+          type: "created",
+          toStatus: "created",
+          actorId: owner.id,
+          at: new Date(now - 40 * MIN),
+        },
+      ],
+    },
+    {
+      orderNo: "YC-20261218-1002",
+      status: "assigned",
+      customerName: "山川乡茶叶合作社",
+      customerPhone: "13300001002",
+      cargoName: "冬茶礼盒 20 箱",
+      cargoWeightKg: 180,
+      originAddress: "安吉县山川乡茶叶合作社",
+      destAddress: "安吉县昌硕街道茶城",
+      amountCents: 24000,
+      remark: "分公司示例单：已派给王师傅",
+      driverId: branchDriver.id,
+      vehicleId: branchTruck.id,
+      timeline: [
+        {
+          type: "created",
+          toStatus: "created",
+          actorId: owner.id,
+          at: new Date(now - 3 * HOUR),
+        },
+        {
+          type: "assigned",
+          fromStatus: "created",
+          toStatus: "assigned",
+          actorId: owner.id,
+          note: "王师傅 · 浙E9A001",
+          at: new Date(now - 2 * HOUR),
+        },
+      ],
+    },
+  ];
+  for (const { timeline, ...orderData } of branchOrders) {
+    const assignedStep = timeline.find((s) => s.type === "assigned");
+    const data = {
+      ...orderData,
+      createdAt: timeline[0].at,
+      assignedAt: assignedStep ? assignedStep.at : null,
+      createdById: owner.id,
+    };
+    const order = await prisma.order.upsert({
+      where: {
+        organizationId_orderNo: { organizationId: branch.id, orderNo: orderData.orderNo },
+      },
+      update: data,
+      create: { ...data, orderNo: orderData.orderNo, organizationId: branch.id },
+    });
+    await prisma.orderActivity.deleteMany({
+      where: { organizationId: branch.id, orderId: order.id },
+    });
+    for (const step of timeline) {
+      await prisma.orderActivity.create({
+        data: {
+          organizationId: branch.id,
+          orderId: order.id,
+          type: step.type,
+          fromStatus: step.fromStatus ?? null,
+          toStatus: step.toStatus ?? null,
+          note: step.note ?? null,
+          actorId: step.actorId,
+          createdAt: step.at,
+        },
+      });
+    }
+  }
+
   // 仓储演示数据（阶段 5）：一个仓库 + 两种货物 + 几条流水；每次 seed 恢复成演示状态
   const demoWarehouse = await prisma.warehouse.upsert({
     where: { organizationId_name: { organizationId: org.id, name: "安吉中心仓" } },
@@ -399,6 +549,11 @@ async function main() {
 
   console.log("示例账号已就绪（密码都是 demo1234）：");
   for (const p of people) console.log(" -", p.email, "→", p.role);
+  console.log(" - wang@demo.com → 安吉分公司司机（王师傅）");
+  console.log(
+    "示例集团已就绪：示例物流集团（2 家机构）· 安吉在总公司是老板、在安吉分公司是调度，可在左下角切换机构",
+  );
+  console.log("分公司示例数据：1 辆车（浙E9A001）+ 2 单（待派单 1、已派单 1）");
   console.log("示例车辆已就绪：" + vehicleSpecs.length + " 辆");
   console.log(
     "示例订单已就绪（含门户演示单）：" +

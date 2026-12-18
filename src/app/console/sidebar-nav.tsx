@@ -14,12 +14,14 @@ type NavItem = { href: string; label: string; exact?: boolean };
 export function SidebarNav({
   showFleet,
   showDispatch,
+  showGroup = false,
   showDriverApp = false,
   unreadCount = 0,
   announcementUnread = 0,
 }: {
   showFleet: boolean;
   showDispatch: boolean;
+  showGroup?: boolean;
   showDriverApp?: boolean;
   unreadCount?: number;
   announcementUnread?: number;
@@ -65,7 +67,12 @@ export function SidebarNav({
           },
           {
             label: "系统",
-            items: [{ href: "/console/developers", label: "开放接口" }],
+            items: [
+              { href: "/console/developers", label: "开放接口" },
+              ...(showGroup
+                ? [{ href: "/console/group", label: "集团与机构" }]
+                : []),
+            ],
           },
         ]
       : []),

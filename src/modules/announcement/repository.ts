@@ -77,10 +77,13 @@ export function deleteAnnouncement(orgId: string, id: string) {
   return db.announcement.deleteMany({ where: { id, organizationId: orgId } });
 }
 
-// 同公司里的人名单（发布公告后批量提醒用）
+// 同机构里的成员名单（发布公告后批量提醒用）
 export function listOrgUserIds(orgId: string, excludeUserId: string) {
   return db.user.findMany({
-    where: { organizationId: orgId, id: { not: excludeUserId } },
+    where: {
+      id: { not: excludeUserId },
+      memberships: { some: { organizationId: orgId } },
+    },
     select: { id: true },
   });
 }

@@ -11,15 +11,32 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// 组织（一家公司 = 一个租户）
-// 所有业务数据都挂在组织下，这是多租户的根
+// 集团：下面可以挂多个机构（公司 / 分公司 / 车队）
+// 对外的多租户隔离仍然是按 Organization；集团只负责把多个机构归到一起、让同一个人能切换机构
+model Group {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now())
+
+  organizations Organization[]
+}
+
+// 组织（一家公司 / 一个机构 = 一个租户）
+// 所有业务数据都挂在组织下，这是多租户隔离的根
 model Organization {
   id        String   @id @default(cuid())
   name      String
   slug      String   @unique
   createdAt DateTime @default(now())
 
+  // 所属集团（新注册的公司会自动建一个只有它自己的集团；老数据由迁移补齐）
+  groupId String?
+  group   Group?  @relation(fields: [groupId], references: [id], onDelete: SetNull)
+
   users            User[]
+  memberships      Membership[]
+  activeSessions   Session[]        @relation("ActiveOrganization")
   orders           Order[]
   orderActivities  OrderActivity[]
   vehicles         Vehicle[]
@@ -58,8 +75,29 @@ model User {
   stockMovements   StockMovement[]   @relation("StockMovementActor")
   payouts          DriverPayout[]    @relation("DriverPayoutDriver")
   notifications    Notification[]
-  announcements    Announcement[]    @relation("AnnouncementPublisher")
+  announcements    Announcement[]   @relation("AnnouncementPublisher")
   announcementReads AnnouncementRead[]
+
+  // 一个人可以加入多个机构，每个机构里的角色记在 Membership 上
+  memberships Membership[]
+}
+
+// 成员关系：某个人在某个机构里是什么角色
+// 登录后"当前机构"由 Session.activeOrganizationId 记录；切换机构不改密码、不改账号，只改这个字段
+// 每个业务 Service 的 ctx.orgId / ctx.role 都来自这里，而不是 User.organizationId / User.role（那两个只是主机构的默认值）
+model Membership {
+  id             String       @id @default(cuid())
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  role           String       @default("dispatcher") // owner | dispatcher | driver
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([userId, organizationId])
+  @@index([organizationId, role])
+  @@index([userId])
 }
 
 // 登录会话：浏览器里那枚"已登录"的凭证对应的记录
@@ -73,7 +111,12 @@ model Session {
   expiresAt DateTime
   createdAt DateTime @default(now())
 
+  // 这次登录当前正在看哪个机构（空 = 用主机构；切换机构只改这里）
+  activeOrganizationId String?
+  activeOrganization   Organization? @relation("ActiveOrganization", fields: [activeOrganizationId], references: [id], onDelete: SetNull)
+
   @@index([userId])
+  @@index([activeOrganizationId])
 }
 
 // 车辆（车队）

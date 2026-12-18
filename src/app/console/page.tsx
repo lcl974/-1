@@ -24,8 +24,9 @@ export default async function ConsolePage() {
   const [members, stats, recentActivities] = await Promise.all([
     isDriver
       ? Promise.resolve([])
-      : db.user.findMany({
+      : db.membership.findMany({
           where: { organizationId: user.organizationId },
+          include: { user: { select: { name: true, email: true } } },
           orderBy: { createdAt: "asc" },
         }),
     getOrderStats(ctx),
@@ -152,8 +153,8 @@ export default async function ConsolePage() {
             {members.map((m) => (
               <li className="flex items-center justify-between py-2.5 text-sm" key={m.id}>
                 <span className="min-w-0 truncate">
-                  {m.name}
-                  <span className="ml-2 text-xs text-slate-500">{m.email}</span>
+                  {m.user.name}
+                  <span className="ml-2 text-xs text-slate-500">{m.user.email}</span>
                 </span>
                 <span className="shrink-0 text-xs text-slate-500">
                   {roleLabel[m.role] ?? m.role}

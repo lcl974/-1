@@ -59,6 +59,7 @@
 | [docs/11-对标Fleetbase路线.md](docs/11-对标Fleetbase路线.md) | Fleetbase 产品地图对照、我们走到哪、下一步补齐顺序（追踪 / 仓储 / 结算 / 客户端 / 开放能力 / 上线） |
 | [docs/12-客户与开放接口.md](docs/12-客户与开放接口.md) | 客户主数据、联系人、下单门户、API Key、Webhook、REST API 的阶段 7 讲义 |
 | [docs/13-IDTMS融合评估.md](docs/13-IDTMS融合评估.md) | 公司 ID-TMS 前端反推报告的融合评估：三种融合路线、功能/数据模型对照、分阶段建议、明确不做什么 |
+| [docs/14-集团与多机构切换.md](docs/14-集团与多机构切换.md) | 集团 + 多机构：Group / Membership / Session 当前机构、左下角切换、成员与角色管理、防伪造与实测 |
 | [HANDOFF.md](HANDOFF.md) | **交接文档**：给另一个 AI / 未来的自己——现状、怎么跑、规则、关键文件、踩过的坑、待办 |
 
 ---

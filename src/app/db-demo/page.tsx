@@ -13,10 +13,16 @@ const roleLabel: Record<string, string> = {
 export default async function DbDemoPage() {
   const user = await requireUser();
 
-  // 只查当前登录用户自己的公司 —— 这就是"多租户隔离"
+  // 只查当前登录用户当前所在的机构 —— 这就是"多租户隔离"
+  // 成员列表按 Membership 查：同一个人在别的机构是什么角色，不影响这里
   const organization = await db.organization.findUnique({
     where: { id: user.organizationId },
-    include: { users: { orderBy: { createdAt: "asc" } } },
+    include: {
+      memberships: {
+        include: { user: { select: { id: true, name: true, email: true } } },
+        orderBy: { createdAt: "asc" },
+      },
+    },
   });
 
   if (!organization) return null;
@@ -37,7 +43,7 @@ export default async function DbDemoPage() {
           <div className="flex items-baseline justify-between">
             <h2 className="text-lg font-medium">{organization.name}</h2>
             <span className="text-xs text-slate-500">
-              共 {organization.users.length} 人
+              共 {organization.memberships.length} 人
             </span>
           </div>
           <p className="mt-1 font-mono text-xs text-slate-600">
@@ -45,14 +51,14 @@ export default async function DbDemoPage() {
           </p>
 
           <ul className="mt-4 divide-y divide-slate-800">
-            {organization.users.map((u) => (
-              <li className="flex items-center justify-between py-2.5" key={u.id}>
+            {organization.memberships.map((m) => (
+              <li className="flex items-center justify-between py-2.5" key={m.id}>
                 <div>
-                  <p className="text-sm">{u.name}</p>
-                  <p className="text-xs text-slate-500">{u.email}</p>
+                  <p className="text-sm">{m.user.name}</p>
+                  <p className="text-xs text-slate-500">{m.user.email}</p>
                 </div>
                 <span className="rounded-full border border-slate-700 px-2.5 py-0.5 text-xs text-slate-400">
-                  {roleLabel[u.role] ?? u.role}
+                  {roleLabel[m.role] ?? m.role}
                 </span>
               </li>
             ))}

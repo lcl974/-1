@@ -88,12 +88,14 @@ export function touchApiKey(id: string, at: Date) {
 // 公司里的老板（API Key 调接口时以他的身份记操作人）；没有老板就退而取任意一个非司机账号
 export async function findOrgOwnerId(orgId: string) {
   const owner = await db.user.findFirst({
-    where: { organizationId: orgId, role: "owner" },
+    where: { memberships: { some: { organizationId: orgId, role: "owner" } } },
     select: { id: true },
   });
   if (owner) return owner;
   return db.user.findFirst({
-    where: { organizationId: orgId, role: { not: "driver" } },
+    where: {
+      memberships: { some: { organizationId: orgId, role: { not: "driver" } } },
+    },
     select: { id: true },
   });
 }

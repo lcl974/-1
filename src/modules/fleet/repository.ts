@@ -37,10 +37,10 @@ export async function insertVehicle(data: {
   });
 }
 
-// 司机 = 本公司 role 为 driver 的用户
+// 司机 = 在当前机构里角色为 driver 的成员（一个人可以在别的机构是调度 / 老板）
 export async function listDrivers(orgId: string) {
   return db.user.findMany({
-    where: { organizationId: orgId, role: "driver" },
+    where: { memberships: { some: { organizationId: orgId, role: "driver" } } },
     orderBy: { createdAt: "asc" },
     select: { id: true, name: true, email: true, createdAt: true },
   });
@@ -48,7 +48,10 @@ export async function listDrivers(orgId: string) {
 
 export async function findDriverById(params: { orgId: string; id: string }) {
   return db.user.findFirst({
-    where: { id: params.id, organizationId: params.orgId, role: "driver" },
+    where: {
+      id: params.id,
+      memberships: { some: { organizationId: params.orgId, role: "driver" } },
+    },
     select: { id: true, name: true },
   });
 }
@@ -71,6 +74,8 @@ export async function insertDriver(data: {
       passwordHash: data.passwordHash,
       // 角色写死成 driver：用户填的字段里没有 role，传不进来
       role: "driver",
+      // 权限来源是 Membership：在这个机构里是司机
+      memberships: { create: { organizationId: data.orgId, role: "driver" } },
     },
     select: { id: true, name: true, email: true, createdAt: true },
   });
